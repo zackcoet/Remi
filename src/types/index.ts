@@ -1,0 +1,63 @@
+export interface Note {
+  id: string;
+  content: string;
+  title: string;
+  summary: string;
+  tags: string[];
+  createdAt: Date;
+  updatedAt: Date;
+  isVoiceNote: boolean;
+  audioUrl?: string;
+  reminder?: {
+    text: string;
+    scheduledFor: Date;
+    isActive: boolean;
+  };
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  color: string; // hex color
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface Reminder {
+  id: string;
+  title: string;
+  categoryId: string; // links to categories.id
+  categoryName: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  repeat: 'none' | 'daily' | 'weekly' | 'monthly';
+  earlyReminder: boolean;
+  earlyReminderMinutes: number;
+  status: 'pending' | 'done';
+  createdAt: Date;
+  updatedAt: Date;
+  completedAt?: Date;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  displayName?: string;
+  createdAt: Date;
+  lastActiveAt: Date;
+}
+
+export interface CaptureMode {
+  type: 'voice' | 'text';
+  isRecording?: boolean;
+}
+
+export interface AppState {
+  notes: Note[];
+  reminders: Reminder[];
+  categories: Category[];
+  isLoading: boolean;
+  isOffline: boolean;
+  user: User | null;
+  syncEnabled?: boolean;
+}

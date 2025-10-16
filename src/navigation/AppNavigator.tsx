@@ -1,0 +1,150 @@
+import React from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { createStackNavigator } from '@react-navigation/stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Ionicons } from '@expo/vector-icons';
+
+import HomeScreen from '../screens/HomeScreen';
+import BoardScreen from '../screens/BoardScreen';
+import ProfileScreen from '../screens/ProfileScreen';
+import CaptureScreen from '../screens/CaptureScreen';
+import SetReminderScreen from '../screens/SetReminderScreen';
+import TestFirebase from '../screens/TestFirebase';
+import { Colors } from '../constants/colors';
+
+const Stack = createStackNavigator();
+const Tab = createBottomTabNavigator();
+
+const TabNavigator = () => {
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        tabBarIcon: ({ focused, color, size }) => {
+          let iconName: keyof typeof Ionicons.glyphMap;
+
+          if (route.name === 'Home') {
+            iconName = focused ? 'home' : 'home-outline';
+          } else if (route.name === 'Board') {
+            iconName = focused ? 'grid' : 'grid-outline';
+          } else if (route.name === 'Profile') {
+            iconName = focused ? 'person-circle' : 'person-circle-outline';
+          } else {
+            iconName = 'help-outline';
+          }
+
+          return <Ionicons name={iconName} size={26} color={color} />;
+        },
+        tabBarActiveTintColor: Colors.primary,
+        tabBarInactiveTintColor: Colors.textSecondary,
+        tabBarStyle: {
+          position: 'absolute',
+          height: 80,
+          bottom: 10,
+          borderTopWidth: 0,
+          borderRadius: 24,
+          backgroundColor: Colors.white,
+          elevation: 10,
+          shadowColor: Colors.shadow,
+          shadowOffset: {
+            width: 0,
+            height: -2,
+          },
+          shadowOpacity: 0.1,
+          shadowRadius: 8,
+          paddingBottom: 20,
+          paddingTop: 10,
+        },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '500',
+        },
+        headerStyle: {
+          backgroundColor: Colors.white,
+          borderBottomColor: Colors.border,
+        },
+        headerTitleStyle: {
+          color: Colors.textPrimary,
+          fontWeight: '600',
+        },
+      })}
+    >
+      <Tab.Screen 
+        name="Home" 
+        component={HomeScreen} 
+        options={{ 
+          title: 'Home',
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen 
+        name="Board" 
+        component={BoardScreen} 
+        options={{ 
+          title: 'Board',
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen 
+        name="Profile" 
+        component={ProfileScreen} 
+        options={{ 
+          title: 'Profile',
+          headerShown: false,
+        }}
+      />
+    </Tab.Navigator>
+  );
+};
+
+const AppNavigator = () => {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: Colors.white,
+            borderBottomColor: Colors.border,
+          },
+          headerTitleStyle: {
+            color: Colors.textPrimary,
+            fontWeight: '600',
+          },
+          cardStyle: {
+            backgroundColor: Colors.background,
+          },
+        }}
+      >
+        <Stack.Screen 
+          name="Main" 
+          component={TabNavigator} 
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen 
+          name="Capture" 
+          component={CaptureScreen} 
+          options={{ 
+            title: 'Capture Thought',
+            presentation: 'modal',
+          }}
+        />
+        <Stack.Screen 
+          name="SetReminder" 
+          component={SetReminderScreen} 
+          options={{ 
+            title: 'Set New Reminder',
+            presentation: 'modal',
+          }}
+        />
+        <Stack.Screen 
+          name="TestFirebase" 
+          component={TestFirebase} 
+          options={{ 
+            title: 'Firebase Test',
+          }}
+        />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+};
+
+export default AppNavigator;
