@@ -10,6 +10,7 @@ import RemindersScreen from '../screens/RemindersScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import CaptureScreen from '../screens/CaptureScreen';
 import SetReminderScreen from '../screens/SetReminderScreen';
+import CategoryNotesScreen from '../screens/CategoryNotesScreen';
 import TestFirebase from '../screens/TestFirebase';
 import { Colors } from '../constants/colors';
 
@@ -144,6 +145,14 @@ const AppNavigator = () => {
           options={{ 
             title: 'Set New Reminder',
             presentation: 'modal',
+          }}
+        />
+        <Stack.Screen 
+          name="CategoryNotes" 
+          component={CategoryNotesScreen} 
+          options={{ 
+            title: 'Category Notes',
+            headerShown: false,
           }}
         />
         <Stack.Screen 

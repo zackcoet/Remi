@@ -83,15 +83,7 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <Text style={styles.title}>Create</Text>
-          <TouchableOpacity
-            onPress={handleSave}
-            style={[styles.saveButton, isSaving && styles.disabledButton]}
-            disabled={isSaving}
-          >
-            <Text style={styles.saveText}>
-              {isSaving ? 'Saving...' : 'Save'}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.headerSpacer} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -139,6 +131,19 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
               </Text>
             </View>
           </View>
+
+          {/* Save Button */}
+          <View style={styles.section}>
+            <TouchableOpacity
+              onPress={handleSave}
+              style={[styles.bottomSaveButton, isSaving && styles.disabledButton]}
+              disabled={isSaving}
+            >
+              <Text style={styles.bottomSaveText}>
+                {isSaving ? 'Saving...' : 'Save'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       </View>
     </Modal>
@@ -172,19 +177,11 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontWeight: '600',
   },
-  saveButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
+  headerSpacer: {
+    width: 60, // Same width as Cancel button to maintain balance
   },
   disabledButton: {
     backgroundColor: Colors.textLight,
-  },
-  saveText: {
-    ...Typography.body,
-    color: Colors.white,
-    fontWeight: '600',
   },
   content: {
     flex: 1,
@@ -242,6 +239,28 @@ const styles = StyleSheet.create({
   },
   previewText: {
     ...Typography.body,
+    color: Colors.white,
+    fontWeight: '600',
+  },
+  bottomSaveButton: {
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: Spacing.lg,
+    shadowColor: Colors.shadow,
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  bottomSaveText: {
+    ...Typography.h3,
     color: Colors.white,
     fontWeight: '600',
   },

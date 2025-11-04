@@ -167,7 +167,8 @@ const SetReminderScreen = () => {
             }}
             activeOpacity={0.8}
           >
-            <Ionicons name="mic-outline" size={30} color={Colors.white} />
+            <Ionicons name="mic-outline" size={24} color={Colors.white} />
+            <Text style={styles.micButtonText}>Tap to speak</Text>
           </TouchableOpacity>
         </View>
 
@@ -323,12 +324,13 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   micButton: {
-    backgroundColor: '#3B82F6',
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    justifyContent: 'center',
+    backgroundColor: '#00AEEF',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderRadius: 50,
     shadowColor: Colors.shadow,
     shadowOffset: {
       width: 0,
@@ -337,6 +339,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
+  },
+  micButtonText: {
+    ...Typography.body,
+    color: Colors.white,
+    fontWeight: '600',
+    marginLeft: Spacing.sm,
   },
   section: {
     marginBottom: Spacing.lg,
