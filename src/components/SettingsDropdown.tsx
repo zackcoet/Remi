@@ -8,6 +8,7 @@ import {
   LayoutAnimation,
   Platform,
   UIManager,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -64,9 +65,14 @@ const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
       </TouchableOpacity>
       
       {isExpanded && (
-        <View style={styles.content}>
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentContainer}
+          showsVerticalScrollIndicator={true}
+          nestedScrollEnabled={true}
+        >
           {children}
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -99,7 +105,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   content: {
+    maxHeight: 300,
     paddingHorizontal: Spacing.lg,
+  },
+  contentContainer: {
     paddingBottom: Spacing.lg,
   },
 });

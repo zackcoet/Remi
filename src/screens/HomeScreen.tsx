@@ -1,14 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Animated,
+  Image,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
@@ -22,6 +22,7 @@ const HomeScreen = () => {
   const navigation = useNavigation();
   const { notes, reminders, isLoading, deleteNote, toggleReminderComplete } = useApp();
   const [captureAnimation] = useState(new Animated.Value(1));
+  const insets = useSafeAreaInsets();
 
   const handleCapturePress = () => {
     // Animate button press
@@ -42,6 +43,11 @@ const HomeScreen = () => {
     navigation.navigate('SetReminder' as never);
   };
 
+  const handleIdeaPress = () => {
+    // Navigate to capture screen for new ideas
+    navigation.navigate('Capture' as never);
+  };
+
   // Get reminders due today
   const getTodayReminders = () => {
     const today = new Date().toISOString().split('T')[0];
@@ -55,30 +61,20 @@ const HomeScreen = () => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.logoContainer}>
-          <View style={styles.brainIcon}>
-            <Text style={styles.brainEmoji}>🧠</Text>
+          <View style={styles.logoImageContainer}>
+            <Image 
+              source={require('../../assets/Remi_logo.png')} 
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
           </View>
         </View>
         <Text style={styles.title}>Remi</Text>
         <Text style={styles.subtitle}>Your private, secure memory hub</Text>
-      </View>
-
-      {/* Capture Button */}
-      <View style={styles.captureSection}>
-        <Animated.View style={[styles.captureButtonContainer, { transform: [{ scale: captureAnimation }] }]}>
-          <TouchableOpacity
-            style={styles.captureButton}
-            onPress={handleCapturePress}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="add" size={24} color={Colors.white} />
-            <Text style={styles.captureButtonText}>Set New Reminder</Text>
-          </TouchableOpacity>
-        </Animated.View>
       </View>
 
       {/* Pinned Notes */}
@@ -122,6 +118,29 @@ const HomeScreen = () => {
         )}
       </View>
       </ScrollView>
+
+      {/* Fixed Button Container - positioned above tab bar */}
+      <View style={[styles.fixedButtonContainer, { bottom: 100 + insets.bottom }]}>
+        <Animated.View style={[styles.captureButtonContainer, { transform: [{ scale: captureAnimation }] }]}>
+          <TouchableOpacity
+            style={styles.reminderButton}
+            onPress={handleCapturePress}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="add" size={24} color={Colors.white} />
+            <Text style={styles.buttonText}>Set New Reminder</Text>
+          </TouchableOpacity>
+        </Animated.View>
+        
+        <TouchableOpacity
+          style={styles.ideaButton}
+          onPress={handleIdeaPress}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="bulb" size={24} color={Colors.white} />
+          <Text style={styles.buttonText}>Have a New Idea</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 };
@@ -130,6 +149,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  scrollContent: {
+    paddingBottom: 200, // Add padding at bottom to prevent content from being hidden behind buttons
   },
   header: {
     paddingHorizontal: 24,
@@ -140,7 +162,7 @@ const styles = StyleSheet.create({
   logoContainer: {
     marginBottom: Spacing.md,
   },
-  brainIcon: {
+  logoImageContainer: {
     width: 80,
     height: 80,
     borderRadius: 40,
@@ -155,9 +177,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 4,
+    overflow: 'hidden',
   },
-  brainEmoji: {
-    fontSize: 40,
+  logoImage: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
   },
   title: {
     ...Typography.h1,
@@ -170,21 +195,27 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: 'center',
   },
-  captureSection: {
+  fixedButtonContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     alignItems: 'center',
-    paddingVertical: Spacing.xxl,
     paddingHorizontal: 24,
+    zIndex: 1000,
   },
   captureButtonContainer: {
+    width: '100%',
+    maxWidth: 400,
     marginBottom: Spacing.md,
   },
-  captureButton: {
+  reminderButton: {
     backgroundColor: Colors.captureButton,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.lg,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: Colors.shadow,
     shadowOffset: {
       width: 0,
@@ -193,8 +224,28 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
+    width: '100%',
   },
-  captureButtonText: {
+  ideaButton: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: Colors.shadow,
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+    width: '100%',
+    maxWidth: 400,
+  },
+  buttonText: {
     ...Typography.body,
     color: Colors.white,
     fontWeight: '600',

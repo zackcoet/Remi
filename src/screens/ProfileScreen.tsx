@@ -267,15 +267,6 @@ const ProfileScreen = () => {
               </View>
             </View>
           </SettingsDropdown>
-          
-          {/* Temporary Test Button */}
-          <TouchableOpacity
-            style={styles.testButton}
-            onPress={() => navigation.navigate('TestFirebase' as never)}
-          >
-            <Ionicons name="flame" size={20} color={Colors.white} />
-            <Text style={styles.testButtonText}>Test Firebase Connection</Text>
-          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -448,30 +439,6 @@ const styles = StyleSheet.create({
   },
       syncOptionTextActive: {
         color: Colors.white,
-      },
-      testButton: {
-        backgroundColor: Colors.warning,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: Spacing.md,
-        paddingHorizontal: Spacing.lg,
-        borderRadius: BorderRadius.lg,
-        marginTop: Spacing.lg,
-        shadowColor: Colors.shadow,
-        shadowOffset: {
-          width: 0,
-          height: 2,
-        },
-        shadowOpacity: 0.2,
-        shadowRadius: 4,
-        elevation: 4,
-      },
-      testButtonText: {
-        ...Typography.body,
-        color: Colors.white,
-        fontWeight: '600',
-        marginLeft: Spacing.sm,
       },
     });
 

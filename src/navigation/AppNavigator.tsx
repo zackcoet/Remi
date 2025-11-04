@@ -5,7 +5,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 
 import HomeScreen from '../screens/HomeScreen';
-import BoardScreen from '../screens/BoardScreen';
+import MemoriesScreen from '../screens/MemoriesScreen';
+import RemindersScreen from '../screens/RemindersScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import CaptureScreen from '../screens/CaptureScreen';
 import SetReminderScreen from '../screens/SetReminderScreen';
@@ -24,8 +25,10 @@ const TabNavigator = () => {
 
           if (route.name === 'Home') {
             iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'Board') {
+          } else if (route.name === 'Memories') {
             iconName = focused ? 'grid' : 'grid-outline';
+          } else if (route.name === 'Reminders') {
+            iconName = focused ? 'alarm' : 'alarm-outline';
           } else if (route.name === 'Profile') {
             iconName = focused ? 'person-circle' : 'person-circle-outline';
           } else {
@@ -77,10 +80,18 @@ const TabNavigator = () => {
         }}
       />
       <Tab.Screen 
-        name="Board" 
-        component={BoardScreen} 
+        name="Memories" 
+        component={MemoriesScreen} 
         options={{ 
-          title: 'Board',
+          title: 'Memories',
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen 
+        name="Reminders" 
+        component={RemindersScreen} 
+        options={{ 
+          title: 'Reminders',
           headerShown: false,
         }}
       />
