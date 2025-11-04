@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { SafeAreaView, Text, View, TouchableOpacity, StyleSheet, ScrollView } from "react-native";
+import { SafeAreaView, Text, View, TouchableOpacity, StyleSheet, ScrollView, Modal, Alert } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import AddCategoryModal from "../components/AddCategoryModal";
 import ReminderCard from "../components/ReminderCard";
@@ -8,7 +9,9 @@ import { Colors, Spacing, BorderRadius, Typography } from "../constants/colors";
 import { Category, Reminder } from "../types";
 
 export default function RemindersScreen() {
+  const navigation = useNavigation();
   const { addCategory, categories, reminders, toggleReminderComplete, deleteReminder } = useApp();
+  const [showActionModal, setShowActionModal] = useState(false);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
 
@@ -19,6 +22,16 @@ export default function RemindersScreen() {
       console.error('Error adding category:', error);
       throw error;
     }
+  };
+
+  const handleAddCategoryPress = () => {
+    setShowActionModal(false);
+    setShowAddCategoryModal(true);
+  };
+
+  const handleAddReminderPress = () => {
+    setShowActionModal(false);
+    navigation.navigate('SetReminder' as never);
   };
 
   const toggleCategory = (categoryId: string) => {
@@ -114,7 +127,7 @@ export default function RemindersScreen() {
         <Text style={styles.title}>Reminders</Text>
         <TouchableOpacity
           style={styles.addButton}
-          onPress={() => setShowAddCategoryModal(true)}
+          onPress={() => setShowActionModal(true)}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="add-circle" size={28} color={Colors.primary} />
@@ -138,6 +151,39 @@ export default function RemindersScreen() {
           )}
         </View>
       </ScrollView>
+
+      <Modal
+        visible={showActionModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowActionModal(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowActionModal(false)}
+        >
+          <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
+            <TouchableOpacity
+              style={styles.modalButton}
+              onPress={handleAddCategoryPress}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="folder-outline" size={24} color={Colors.primary} />
+              <Text style={styles.modalButtonText}>Add Category</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={styles.modalButton}
+              onPress={handleAddReminderPress}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="add-circle-outline" size={24} color={Colors.primary} />
+              <Text style={styles.modalButtonText}>Add Reminder</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <AddCategoryModal
         visible={showAddCategoryModal}
@@ -270,6 +316,42 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
     marginTop: Spacing.sm,
     textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: Colors.white,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.lg,
+    width: '80%',
+    maxWidth: 300,
+    shadowColor: Colors.shadow,
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  modalButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
+    marginBottom: Spacing.sm,
+    backgroundColor: Colors.background,
+  },
+  modalButtonText: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+    marginLeft: Spacing.md,
   },
 });
 

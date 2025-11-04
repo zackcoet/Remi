@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Animated,
   Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,32 +20,13 @@ import { useApp } from '../context/AppContext';
 const HomeScreen = () => {
   const navigation = useNavigation();
   const { notes, reminders, isLoading, deleteNote, toggleReminderComplete } = useApp();
-  const [captureAnimation] = useState(new Animated.Value(1));
   const insets = useSafeAreaInsets();
 
   const handleCapturePress = () => {
-    // Animate button press
-    Animated.sequence([
-      Animated.timing(captureAnimation, {
-        toValue: 0.95,
-        duration: 100,
-        useNativeDriver: true,
-      }),
-      Animated.timing(captureAnimation, {
-        toValue: 1,
-        duration: 100,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
     // Navigate to set reminder screen
     navigation.navigate('SetReminder' as never);
   };
 
-  const handleIdeaPress = () => {
-    // Navigate to capture screen for new ideas
-    navigation.navigate('Capture' as never);
-  };
 
   // Get reminders due today
   const getTodayReminders = () => {
@@ -120,26 +100,26 @@ const HomeScreen = () => {
       </ScrollView>
 
       {/* Fixed Button Container - positioned above tab bar */}
-      <View style={[styles.fixedButtonContainer, { bottom: 100 + insets.bottom }]}>
-        <Animated.View style={[styles.captureButtonContainer, { transform: [{ scale: captureAnimation }] }]}>
+      <View style={[styles.fixedButtonContainer, { bottom: 70 + insets.bottom }]}>
+        <View style={styles.buttonsStack}>
+          {/* Floating Mic Button */}
+          <TouchableOpacity
+            style={styles.micButton}
+            onPress={handleCapturePress}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="mic-outline" size={28} color={Colors.white} />
+          </TouchableOpacity>
+          
+          {/* Set New Reminder Pill Button */}
           <TouchableOpacity
             style={styles.reminderButton}
             onPress={handleCapturePress}
             activeOpacity={0.8}
           >
-            <Ionicons name="add" size={24} color={Colors.white} />
-            <Text style={styles.buttonText}>Set New Reminder</Text>
+            <Text style={styles.reminderText}>Set New Reminder</Text>
           </TouchableOpacity>
-        </Animated.View>
-        
-        <TouchableOpacity
-          style={styles.ideaButton}
-          onPress={handleIdeaPress}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="bulb" size={24} color={Colors.white} />
-          <Text style={styles.buttonText}>Have a New Idea</Text>
-        </TouchableOpacity>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -151,7 +131,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   scrollContent: {
-    paddingBottom: 200, // Add padding at bottom to prevent content from being hidden behind buttons
+    paddingBottom: 180, // Add padding at bottom to prevent content from being hidden behind buttons
   },
   header: {
     paddingHorizontal: 24,
@@ -200,20 +180,35 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: 'center',
-    paddingHorizontal: 24,
+    justifyContent: 'center',
     zIndex: 1000,
   },
-  captureButtonContainer: {
-    width: '100%',
-    maxWidth: 400,
+  buttonsStack: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micButton: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: Colors.shadow,
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
     marginBottom: Spacing.md,
   },
   reminderButton: {
     backgroundColor: Colors.captureButton,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    flexDirection: 'row',
+    borderRadius: 50,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: Colors.shadow,
@@ -224,32 +219,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
-    width: '100%',
+    minWidth: 200,
   },
-  ideaButton: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.shadow,
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-    width: '100%',
-    maxWidth: 400,
-  },
-  buttonText: {
+  reminderText: {
     ...Typography.body,
     color: Colors.white,
     fontWeight: '600',
-    marginLeft: Spacing.sm,
   },
   pinnedSection: {
     paddingHorizontal: 24,
