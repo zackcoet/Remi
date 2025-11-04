@@ -27,6 +27,13 @@ const HomeScreen = () => {
     navigation.navigate('SetReminder' as never);
   };
 
+  const handleNotePress = (note: Note) => {
+    // Navigate to EditMemoryScreen with the note data
+    navigation.navigate('EditMemory' as never, { 
+      note,
+      category: note.category || "Uncategorized"
+    } as never);
+  };
 
   // Get reminders due today
   const getTodayReminders = () => {
@@ -60,9 +67,15 @@ const HomeScreen = () => {
       {/* Pinned Notes */}
       <View style={styles.pinnedSection}>
         <Text style={styles.sectionTitle}>Pinned</Text>
-        {notes.filter(note => note.tags.includes('pinned')).length > 0 ? (
-          notes.filter(note => note.tags.includes('pinned')).map((note) => (
-            <NoteCard key={note.id} note={note} onDelete={deleteNote} isPinned={true} />
+        {notes.filter(note => note.pinned).length > 0 ? (
+          notes.filter(note => note.pinned).map((note) => (
+            <NoteCard 
+              key={note.id} 
+              note={note} 
+              onPress={handleNotePress}
+              onDelete={deleteNote} 
+              isPinned={true} 
+            />
           ))
         ) : (
           <View style={styles.emptyPinned}>

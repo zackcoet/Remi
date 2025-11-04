@@ -11,6 +11,8 @@ import ProfileScreen from '../screens/ProfileScreen';
 import CaptureScreen from '../screens/CaptureScreen';
 import SetReminderScreen from '../screens/SetReminderScreen';
 import CategoryNotesScreen from '../screens/CategoryNotesScreen';
+import EditMemoryScreen from '../screens/EditMemoryScreen';
+import CreateCategoryScreen from '../screens/CreateCategoryScreen';
 import TestFirebase from '../screens/TestFirebase';
 import { Colors } from '../constants/colors';
 
@@ -144,6 +146,20 @@ const AppNavigator = () => {
           component={SetReminderScreen} 
           options={{ 
             title: 'Set New Reminder',
+          }}
+        />
+        <Stack.Screen 
+          name="EditMemory" 
+          component={EditMemoryScreen} 
+          options={{ 
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen 
+          name="CreateCategory" 
+          component={CreateCategoryScreen} 
+          options={{ 
+            headerShown: false,
             presentation: 'modal',
           }}
         />

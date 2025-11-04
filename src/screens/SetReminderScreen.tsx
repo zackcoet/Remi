@@ -89,8 +89,8 @@ const SetReminderScreen = () => {
         {
           text: 'OK',
           onPress: () => {
-            // Navigate to Memory Board
-            navigation.navigate('Main' as never);
+            // Navigate to Reminders screen to show the newly added reminder
+            navigation.navigate('Main' as never, { screen: 'Reminders' } as never);
           }
         }
       ]);

@@ -100,17 +100,6 @@ const NoteCard: React.FC<NoteCardProps> = ({ note, onPress, onDelete, isPinned =
         )}
 
         <View style={styles.footer}>
-          <View style={styles.footerLeft}>
-            {note.isVoiceNote ? (
-              <Ionicons name="mic" size={16} color={Colors.primary} />
-            ) : (
-              <Ionicons name="text" size={16} color={Colors.textSecondary} />
-            )}
-            <Text style={styles.noteType}>
-              {note.isVoiceNote ? 'Voice Note' : 'Text Note'}
-            </Text>
-          </View>
-          
           {note.reminder && note.reminder.isActive && (
             <View style={styles.reminderBadge}>
               <Ionicons name="alarm" size={14} color={Colors.white} />
@@ -199,17 +188,8 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-  },
-  footerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  noteType: {
-    ...Typography.small,
-    color: Colors.textSecondary,
-    marginLeft: Spacing.xs,
   },
   reminderBadge: {
     backgroundColor: Colors.primary,

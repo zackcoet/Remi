@@ -4,6 +4,8 @@ export interface Note {
   title: string;
   summary: string;
   tags: string[];
+  category?: string; // Category name (Work, Personal, School, Health)
+  pinned?: boolean; // Whether the note is pinned
   createdAt: Date;
   updatedAt: Date;
   isVoiceNote: boolean;

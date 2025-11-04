@@ -1,48 +1,85 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { SafeAreaView, Text, View, TouchableOpacity, StyleSheet, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
-import AddCategoryModal from "../components/AddCategoryModal";
-import { useApp } from "../context/AppContext";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import { Colors, Spacing, BorderRadius, Typography } from "../constants/colors";
-import { Category } from "../types";
+import { useApp } from "../context/AppContext";
+
+const defaultCategories = [
+  { name: "Work", color: "#4C6FFF" },
+  { name: "Personal", color: "#9B51E0" },
+  { name: "Health", color: "#27AE60" },
+  { name: "Ideas", color: "#F2994A" },
+  { name: "Travel", color: "#EB5757" },
+];
 
 export default function MemoriesScreen() {
   const navigation = useNavigation();
-  const { addCategory, categories } = useApp();
-  const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
+  const route = useRoute();
+  const { notes, refreshNotes } = useApp();
+  const [categories, setCategories] = useState(defaultCategories);
 
-  const handleAddCategory = async (name: string, color: string) => {
-    try {
-      await addCategory(name, color);
-    } catch (error) {
-      console.error('Error adding category:', error);
-      throw error;
-    }
-  };
+  useEffect(() => {
+    // Listen for new category from CreateCategoryScreen and refresh notes
+    const unsubscribe = navigation.addListener('focus', () => {
+      if (route.params?.newCategory) {
+        const newCategory = route.params.newCategory as { name: string; color: string };
+        
+        // Check if category name already exists and add it
+        setCategories(prevCategories => {
+          if (!prevCategories.some(cat => cat.name.toLowerCase() === newCategory.name.toLowerCase())) {
+            return [...prevCategories, newCategory];
+          }
+          return prevCategories;
+        });
+        
+        // Clear the param
+        navigation.setParams({ newCategory: undefined } as never);
+      }
+      refreshNotes();
+    });
+    return unsubscribe;
+  }, [navigation, route.params, refreshNotes]);
 
-  const handleCategoryPress = (category: Category) => {
+  const handleCategoryPress = (category: { name: string; color: string }) => {
     navigation.navigate('CategoryNotes' as never, { category } as never);
   };
 
-  const renderCategoryCard = (category: Category) => {
+  const handleAddCategory = () => {
+    navigation.navigate('CreateCategory' as never);
+  };
+
+  // Get note count for a category
+  const getNoteCount = (categoryName: string): number => {
+    return notes.filter(note => note.category === categoryName).length;
+  };
+
+  const renderCategoryCard = (category: { name: string; color: string }, index: number) => {
+    const noteCount = getNoteCount(category.name);
+    const backgroundColor = category.color + '15'; // 15% opacity
+
     return (
-      <TouchableOpacity
-        key={category.id}
-        style={[styles.categoryCard, { backgroundColor: category.color + '15', borderLeftColor: category.color }]}
-        onPress={() => handleCategoryPress(category)}
-        activeOpacity={0.7}
+      <View
+        key={category.name}
+        style={[styles.categoryCard, { backgroundColor, borderLeftColor: category.color }]}
       >
-        <View style={styles.categoryCardContent}>
-          <View style={[styles.categoryColorDot, { backgroundColor: category.color }]} />
-          <Text style={styles.categoryName}>{category.name}</Text>
-        </View>
-        <Ionicons 
-          name="chevron-forward" 
-          size={20} 
-          color={Colors.textSecondary} 
-        />
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.categoryHeader}
+          onPress={() => handleCategoryPress(category)}
+          activeOpacity={0.7}
+        >
+          <View style={styles.categoryCardContent}>
+            <View style={[styles.categoryColorDot, { backgroundColor: category.color }]} />
+            <View style={styles.categoryHeaderText}>
+              <Text style={styles.categoryName}>{category.name}</Text>
+              <Text style={styles.categoryCount}>
+                {noteCount} {noteCount === 1 ? 'memory' : 'memories'}
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
     );
   };
 
@@ -52,7 +89,7 @@ export default function MemoriesScreen() {
         <Text style={styles.title}>Memories</Text>
         <TouchableOpacity
           style={styles.addButton}
-          onPress={() => setShowAddCategoryModal(true)}
+          onPress={handleAddCategory}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="add-circle" size={28} color={Colors.primary} />
@@ -76,12 +113,6 @@ export default function MemoriesScreen() {
           )}
         </View>
       </ScrollView>
-
-      <AddCategoryModal
-        visible={showAddCategoryModal}
-        onClose={() => setShowAddCategoryModal(false)}
-        onSave={handleAddCategory}
-      />
     </SafeAreaView>
   );
 }
@@ -95,35 +126,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.md,
   },
   title: {
-    fontSize: 32,
-    fontWeight: '700',
+    ...Typography.h1,
     color: Colors.textPrimary,
+    fontWeight: '700',
   },
   addButton: {
-    padding: Spacing.sm,
+    padding: Spacing.xs,
   },
   scrollView: {
     flex: 1,
   },
   content: {
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.xl,
   },
   categoriesList: {
     gap: Spacing.md,
   },
   categoryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: Colors.white,
     borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
     marginBottom: Spacing.sm,
     borderLeftWidth: 4,
     shadowColor: Colors.shadow,
@@ -134,6 +161,13 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 2,
+    overflow: 'hidden',
+  },
+  categoryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: Spacing.md,
   },
   categoryCardContent: {
     flexDirection: 'row',
@@ -144,12 +178,20 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    marginRight: Spacing.sm,
+  },
+  categoryHeaderText: {
+    flex: 1,
+    marginLeft: Spacing.sm,
   },
   categoryName: {
     ...Typography.h3,
     color: Colors.textPrimary,
     fontWeight: '600',
+  },
+  categoryCount: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
   emptyState: {
     flex: 1,
