@@ -51,17 +51,13 @@ const HomeScreen = () => {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.logoContainer}>
-          <View style={styles.logoImageContainer}>
-            <Image 
-              source={require('../../assets/Remi_logo.png')} 
-              style={styles.logoImage}
-              resizeMode="contain"
-            />
-          </View>
-        </View>
         <Text style={styles.title}>Remi</Text>
-        <Text style={styles.subtitle}>Your private, secure memory hub</Text>
+        <Text style={styles.subtitle}>What's on your mind?</Text>
+        <Image 
+          source={require('../../assets/Homescreen_logo.png')} 
+          style={styles.headerLogo}
+          resizeMode="contain"
+        />
       </View>
 
       {/* Pinned Notes */}
@@ -148,34 +144,9 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 24,
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.md,
     alignItems: 'center',
-  },
-  logoContainer: {
-    marginBottom: Spacing.md,
-  },
-  logoImageContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#FCE7F3',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: Colors.shadow,
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
-    overflow: 'hidden',
-  },
-  logoImage: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
   },
   title: {
     ...Typography.h1,
@@ -184,9 +155,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitle: {
-    ...Typography.body,
+    ...Typography.caption,
     color: Colors.textSecondary,
     textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
+  headerLogo: {
+    width: 180,
+    height: 180,
   },
   fixedButtonContainer: {
     position: 'absolute',
@@ -204,7 +180,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.primary,
+    backgroundColor: '#000',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: Colors.shadow,
@@ -218,7 +194,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   reminderButton: {
-    backgroundColor: Colors.captureButton,
+    backgroundColor: '#000',
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
     borderRadius: 50,

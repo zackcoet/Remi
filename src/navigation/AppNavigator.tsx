@@ -13,6 +13,7 @@ import SetReminderScreen from '../screens/SetReminderScreen';
 import CategoryNotesScreen from '../screens/CategoryNotesScreen';
 import EditMemoryScreen from '../screens/EditMemoryScreen';
 import CreateCategoryScreen from '../screens/CreateCategoryScreen';
+import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 import TestFirebase from '../screens/TestFirebase';
 import { Colors } from '../constants/colors';
 
@@ -40,7 +41,7 @@ const TabNavigator = () => {
 
           return <Ionicons name={iconName} size={26} color={color} />;
         },
-        tabBarActiveTintColor: Colors.primary,
+        tabBarActiveTintColor: '#000',
         tabBarInactiveTintColor: Colors.textSecondary,
         tabBarStyle: {
           position: 'absolute',
@@ -169,6 +170,14 @@ const AppNavigator = () => {
           options={{ 
             title: 'Category Notes',
             headerShown: false,
+          }}
+        />
+        <Stack.Screen 
+          name="PrivacyPolicy" 
+          component={PrivacyPolicyScreen} 
+          options={{ 
+            headerShown: false,
+            presentation: 'modal',
           }}
         />
         <Stack.Screen 

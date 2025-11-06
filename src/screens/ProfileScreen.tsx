@@ -189,7 +189,10 @@ const ProfileScreen = () => {
           {/* Privacy & Security */}
           <SettingsDropdown title="Privacy & Security" icon="shield-outline">
             <View style={styles.sectionContent}>
-              <TouchableOpacity style={styles.linkItem}>
+              <TouchableOpacity 
+                style={styles.linkItem}
+                onPress={() => navigation.navigate('PrivacyPolicy' as never)}
+              >
                 <Text style={styles.linkText}>View Privacy Policy</Text>
                 <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
               </TouchableOpacity>
