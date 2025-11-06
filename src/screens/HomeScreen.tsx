@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -15,12 +15,14 @@ import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import { Note, Reminder } from '../types';
 import NoteCard from '../components/NoteCard';
 import ReminderCard from '../components/ReminderCard';
+import DropdownMenu from '../components/DropdownMenu';
 import { useApp } from '../context/AppContext';
 
 const HomeScreen = () => {
   const navigation = useNavigation();
   const { notes, reminders, isLoading, deleteNote, toggleReminderComplete } = useApp();
   const insets = useSafeAreaInsets();
+  const [menuVisible, setMenuVisible] = useState(false);
 
   const handleCapturePress = () => {
     // Navigate to set reminder screen
@@ -48,6 +50,18 @@ const HomeScreen = () => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      {/* Hamburger Menu Button */}
+      <TouchableOpacity 
+        style={[styles.menuButton, { top: 10 + insets.top }]}
+        onPress={() => setMenuVisible(true)}
+        activeOpacity={0.7}
+      >
+        <Ionicons name="menu" size={28} color={Colors.textPrimary} />
+      </TouchableOpacity>
+
+      {/* Dropdown Menu */}
+      <DropdownMenu visible={menuVisible} onClose={() => setMenuVisible(false)} />
+
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       {/* Header */}
       <View style={styles.header}>
@@ -138,6 +152,22 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  menuButton: {
+    position: 'absolute',
+    left: 20,
+    zIndex: 1000,
+    padding: Spacing.xs,
+    backgroundColor: Colors.white,
+    borderRadius: 20,
+    shadowColor: Colors.shadow,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   scrollContent: {
     paddingBottom: 180, // Add padding at bottom to prevent content from being hidden behind buttons
