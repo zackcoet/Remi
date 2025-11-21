@@ -12,8 +12,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, deleteDoc, collection, getDocs, query } from 'firebase/firestore';
 import { auth, db } from '../config/firebaseConfig';
+import { deleteUser, signOut } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import SettingsDropdown from '../components/SettingsDropdown';
@@ -160,6 +162,137 @@ const ProfileScreen = () => {
     }
   };
 
+  const handleDeleteProfile = () => {
+    Alert.alert(
+      'Delete Profile',
+      'Are you sure you want to delete your profile? This will permanently delete all your data including notes, reminders, categories, and account information. This action cannot be undone.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            // Second confirmation
+            Alert.alert(
+              'Final Confirmation',
+              'This will permanently delete all your data. Are you absolutely sure?',
+              [
+                {
+                  text: 'Cancel',
+                  style: 'cancel',
+                },
+                {
+                  text: 'Yes, Delete Everything',
+                  style: 'destructive',
+                  onPress: async () => {
+                    setIsLoading(true);
+                    try {
+                      const user = auth.currentUser;
+                      if (!user) {
+                        Alert.alert('Error', 'No user found. Please sign in again.');
+                        setIsLoading(false);
+                        return;
+                      }
+
+                      // 1. Cancel all notifications
+                      await NotificationService.cancelAllNotifications();
+
+                      // 2. Delete all reminders from Firestore
+                      try {
+                        const remindersQuery = query(collection(db, 'reminders'));
+                        const remindersSnapshot = await getDocs(remindersQuery);
+                        const deleteReminderPromises = remindersSnapshot.docs.map(doc => deleteDoc(doc.ref));
+                        await Promise.all(deleteReminderPromises);
+                        console.log('Deleted all reminders from Firestore');
+                      } catch (error) {
+                        console.error('Error deleting reminders from Firestore:', error);
+                      }
+
+                      // 3. Delete all categories from Firestore
+                      try {
+                        const categoriesQuery = query(collection(db, 'categories'));
+                        const categoriesSnapshot = await getDocs(categoriesQuery);
+                        const deleteCategoryPromises = categoriesSnapshot.docs.map(doc => deleteDoc(doc.ref));
+                        await Promise.all(deleteCategoryPromises);
+                        console.log('Deleted all categories from Firestore');
+                      } catch (error) {
+                        console.error('Error deleting categories from Firestore:', error);
+                      }
+
+                      // 4. Delete user document from Firestore
+                      try {
+                        const userDocRef = doc(db, 'users', user.uid);
+                        await deleteDoc(userDocRef);
+                        console.log('Deleted user document from Firestore');
+                      } catch (error) {
+                        console.error('Error deleting user document from Firestore:', error);
+                      }
+
+                      // 5. Clear all local storage
+                      try {
+                        await AsyncStorage.multiRemove([
+                          'remi_notes',
+                          'remi_reminders',
+                          'remi_user',
+                          'remi_sync_enabled',
+                          'remi_last_sync',
+                          'remi_settings',
+                        ]);
+                        console.log('Cleared all local storage');
+                      } catch (error) {
+                        console.error('Error clearing local storage:', error);
+                      }
+
+                      // 6. Delete Firebase Auth account
+                      try {
+                        await deleteUser(user);
+                        console.log('Deleted Firebase Auth account');
+                      } catch (error: any) {
+                        console.error('Error deleting Firebase Auth account:', error);
+                        // If deleteUser fails, try to sign out anyway
+                        if (error.code === 'auth/requires-recent-login') {
+                          Alert.alert(
+                            'Re-authentication Required',
+                            'For security reasons, please sign in again and then try deleting your profile.',
+                            [
+                              {
+                                text: 'OK',
+                                onPress: async () => {
+                                  await signOut(auth);
+                                },
+                              },
+                            ]
+                          );
+                          setIsLoading(false);
+                          return;
+                        }
+                      }
+
+                      // 7. Sign out (this will trigger navigation to AuthScreen)
+                      await signOut(auth);
+
+                      Alert.alert('Profile Deleted', 'Your profile and all data have been permanently deleted.');
+                    } catch (error: any) {
+                      console.error('Error deleting profile:', error);
+                      Alert.alert(
+                        'Error',
+                        'Failed to delete profile. Please try again or contact support.'
+                      );
+                      setIsLoading(false);
+                    }
+                  },
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
+  };
+
   const renderToggle = (value: boolean, onValueChange: (value: boolean) => void) => (
     <TouchableOpacity
       style={[styles.toggle, value && styles.toggleActive]}
@@ -301,6 +434,21 @@ const ProfileScreen = () => {
               </View>
             </View>
           </SettingsDropdown>
+
+          {/* Delete Profile */}
+          <View style={styles.deleteSection}>
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={handleDeleteProfile}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="trash-outline" size={20} color={Colors.error} />
+              <Text style={styles.deleteButtonText}>Delete Profile</Text>
+            </TouchableOpacity>
+            <Text style={styles.deleteWarning}>
+              This will permanently delete all your data and cannot be undone.
+            </Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -468,6 +616,36 @@ const styles = StyleSheet.create({
   },
   saveButtonDisabled: {
     opacity: 0.6,
+  },
+  deleteSection: {
+    marginTop: Spacing.xl,
+    paddingTop: Spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderWidth: 2,
+    borderColor: Colors.error,
+    marginBottom: Spacing.sm,
+  },
+  deleteButtonText: {
+    ...Typography.body,
+    color: Colors.error,
+    fontWeight: '600',
+    marginLeft: Spacing.sm,
+  },
+  deleteWarning: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.md,
   },
 });
 

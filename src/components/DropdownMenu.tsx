@@ -1,7 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import { signOut } from 'firebase/auth';
+import { auth } from '../config/firebaseConfig';
 import { Colors, Spacing, Typography } from '../constants/colors';
 
 interface DropdownMenuProps {
@@ -11,6 +13,33 @@ interface DropdownMenuProps {
 
 const DropdownMenu = ({ visible, onClose }: DropdownMenuProps) => {
   const navigation = useNavigation();
+
+  const handleSignOut = () => {
+    onClose();
+    Alert.alert(
+      'Sign Out',
+      'Are you sure you want to sign out?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await signOut(auth);
+              // Auth state change in App.tsx will handle navigation to AuthScreen
+            } catch (error) {
+              console.error('Error signing out:', error);
+              Alert.alert('Error', 'Failed to sign out. Please try again.');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const menuItems = [
     { 
@@ -27,25 +56,8 @@ const DropdownMenu = ({ visible, onClose }: DropdownMenuProps) => {
       icon: 'settings-outline', 
       onPress: () => {
         onClose();
-        // Navigate to Profile tab (where settings are)
-        try {
-          (navigation as any).navigate('Main', { screen: 'Profile' });
-        } catch {
-          navigation.navigate('SetReminder' as never);
-        }
-      }
-    },
-    { 
-      label: 'Notifications', 
-      icon: 'notifications-outline', 
-      onPress: () => {
-        onClose();
-        // Navigate to Profile tab
-        try {
-          (navigation as any).navigate('Main', { screen: 'Profile' });
-        } catch {
-          navigation.navigate('SetReminder' as never);
-        }
+        // Navigate to Profile screen (where settings are)
+        navigation.navigate('Profile' as never);
       }
     },
     { 
@@ -53,16 +65,13 @@ const DropdownMenu = ({ visible, onClose }: DropdownMenuProps) => {
       icon: 'help-circle-outline', 
       onPress: () => {
         onClose();
-        // Navigate to Help & Support screen
+        navigation.navigate('HelpSupport' as never);
       }
     },
     { 
       label: 'Sign Out', 
       icon: 'log-out-outline', 
-      onPress: () => {
-        onClose();
-        // Handle sign out
-      }
+      onPress: handleSignOut
     },
   ];
 

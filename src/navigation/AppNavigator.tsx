@@ -14,6 +14,7 @@ import CategoryNotesScreen from '../screens/CategoryNotesScreen';
 import EditMemoryScreen from '../screens/EditMemoryScreen';
 import CreateCategoryScreen from '../screens/CreateCategoryScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
+import HelpSupportScreen from '../screens/HelpSupportScreen';
 import TestFirebase from '../screens/TestFirebase';
 import { Colors } from '../constants/colors';
 
@@ -175,6 +176,14 @@ const AppNavigator = () => {
           component={ProfileScreen} 
           options={{ 
             title: 'Profile & Settings',
+            presentation: 'card',
+          }}
+        />
+        <Stack.Screen 
+          name="HelpSupport" 
+          component={HelpSupportScreen} 
+          options={{ 
+            title: 'Help & Support',
             presentation: 'card',
           }}
         />
