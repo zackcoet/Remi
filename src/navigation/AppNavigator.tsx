@@ -33,8 +33,6 @@ const TabNavigator = () => {
             iconName = focused ? 'grid' : 'grid-outline';
           } else if (route.name === 'Reminders') {
             iconName = focused ? 'alarm' : 'alarm-outline';
-          } else if (route.name === 'Profile') {
-            iconName = focused ? 'person-circle' : 'person-circle-outline';
           } else {
             iconName = 'help-outline';
           }
@@ -96,14 +94,6 @@ const TabNavigator = () => {
         component={RemindersScreen} 
         options={{ 
           title: 'Reminders',
-          headerShown: false,
-        }}
-      />
-      <Tab.Screen 
-        name="Profile" 
-        component={ProfileScreen} 
-        options={{ 
-          title: 'Profile',
           headerShown: false,
         }}
       />
@@ -178,6 +168,14 @@ const AppNavigator = () => {
           options={{ 
             headerShown: false,
             presentation: 'modal',
+          }}
+        />
+        <Stack.Screen 
+          name="Profile" 
+          component={ProfileScreen} 
+          options={{ 
+            title: 'Profile & Settings',
+            presentation: 'card',
           }}
         />
         <Stack.Screen 

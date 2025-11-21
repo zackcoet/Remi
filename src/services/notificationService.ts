@@ -65,10 +65,31 @@ export class NotificationService {
   }
 
   /**
+   * Check if notifications are enabled in settings
+   */
+  static async areNotificationsEnabled(): Promise<boolean> {
+    try {
+      const { SettingsService } = await import('./settingsService');
+      const settings = await SettingsService.loadSettings();
+      return settings.notifications.enabled;
+    } catch (error) {
+      console.error('Error checking notification settings:', error);
+      return true; // Default to enabled if we can't check
+    }
+  }
+
+  /**
    * Schedule a local notification for a reminder
    */
   static async scheduleReminderNotification(reminder: Reminder): Promise<string | null> {
     try {
+      // Check if notifications are enabled in settings
+      const notificationsEnabled = await this.areNotificationsEnabled();
+      if (!notificationsEnabled) {
+        console.log('Notifications are disabled in settings');
+        return null;
+      }
+
       const hasPermission = await this.requestPermissions();
       if (!hasPermission) {
         console.warn('Notification permissions not granted');

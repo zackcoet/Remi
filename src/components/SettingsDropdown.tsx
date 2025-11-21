@@ -65,14 +65,11 @@ const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
       </TouchableOpacity>
       
       {isExpanded && (
-        <ScrollView
-          style={styles.content}
-          contentContainerStyle={styles.contentContainer}
-          showsVerticalScrollIndicator={true}
-          nestedScrollEnabled={true}
-        >
-          {children}
-        </ScrollView>
+        <View style={styles.contentContainer}>
+          <View style={styles.content}>
+            {children}
+          </View>
+        </View>
       )}
     </View>
   );
@@ -88,9 +85,10 @@ const styles = StyleSheet.create({
       width: 0,
       height: 2,
     },
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 2,
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
@@ -98,18 +96,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.white,
   },
   title: {
     ...Typography.h3,
     color: Colors.textPrimary,
     fontWeight: '600',
-  },
-  content: {
-    maxHeight: 300,
-    paddingHorizontal: Spacing.lg,
+    fontSize: 18,
   },
   contentContainer: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.lg,
+    minHeight: 50,
   },
 });
 

@@ -7,19 +7,27 @@ import {
   TextInput,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import { doc, updateDoc } from 'firebase/firestore';
+import { auth, db } from '../config/firebaseConfig';
 
 import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import SettingsDropdown from '../components/SettingsDropdown';
 import { SettingsService, UserSettings } from '../services/settingsService';
+import { NotificationService } from '../services/notificationService';
+import { StorageService } from '../services/storageService';
 
 const ProfileScreen = () => {
   const navigation = useNavigation();
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [editedPersonalInfo, setEditedPersonalInfo] = useState<UserSettings['personalInfo'] | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -29,6 +37,8 @@ const ProfileScreen = () => {
     try {
       const userSettings = await SettingsService.loadSettings();
       setSettings(userSettings);
+      setEditedPersonalInfo(userSettings.personalInfo);
+      setHasUnsavedChanges(false);
     } catch (error) {
       console.error('Error loading settings:', error);
       Alert.alert('Error', 'Failed to load settings');
@@ -37,17 +47,55 @@ const ProfileScreen = () => {
     }
   };
 
-  const handlePersonalInfoChange = async (field: keyof UserSettings['personalInfo'], value: string) => {
-    if (!settings) return;
+  const handlePersonalInfoChange = (field: keyof UserSettings['personalInfo'], value: string) => {
+    if (!settings || !editedPersonalInfo) return;
+    
+    // Update the edited personal info
+    const updatedPersonalInfo = { ...editedPersonalInfo, [field]: value };
+    setEditedPersonalInfo(updatedPersonalInfo);
+    
+    // Check if there are unsaved changes
+    const hasChanges = JSON.stringify(updatedPersonalInfo) !== JSON.stringify(settings.personalInfo);
+    setHasUnsavedChanges(hasChanges);
+  };
+
+  const handleSavePersonalInfo = async () => {
+    if (!settings || !editedPersonalInfo || !hasUnsavedChanges) return;
+    
+    setIsSaving(true);
     
     try {
-      await SettingsService.updatePersonalInfo({ [field]: value });
+      // Save to local storage
+      await SettingsService.updatePersonalInfo(editedPersonalInfo);
+      
+      // Save to Firebase
+      const user = auth.currentUser;
+      if (user) {
+        const userDocRef = doc(db, 'users', user.uid);
+        await updateDoc(userDocRef, {
+          firstName: editedPersonalInfo.firstName,
+          lastName: editedPersonalInfo.lastName,
+          phoneNumber: editedPersonalInfo.phoneNumber,
+          email: editedPersonalInfo.email,
+          updatedAt: new Date(),
+        });
+        console.log('Personal info saved to Firebase');
+      } else {
+        console.warn('No authenticated user found, saving to local storage only');
+      }
+      
+      // Update local state
       setSettings({
         ...settings,
-        personalInfo: { ...settings.personalInfo, [field]: value }
+        personalInfo: editedPersonalInfo
       });
+      setHasUnsavedChanges(false);
+      Alert.alert('Success', 'Personal information saved successfully');
     } catch (error) {
-      console.error('Error updating personal info:', error);
+      console.error('Error saving personal info:', error);
+      Alert.alert('Error', 'Failed to save personal information. Please try again.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -74,22 +122,41 @@ const ProfileScreen = () => {
         ...settings,
         notifications: { ...settings.notifications, [field]: value }
       });
+
+      // If notifications are being disabled, cancel all scheduled notifications
+      if (field === 'enabled' && !value) {
+        await NotificationService.cancelAllNotifications();
+        Alert.alert('Notifications Disabled', 'All reminder notifications have been canceled.');
+      } 
+      // If notifications are being enabled, request permissions and reschedule
+      else if (field === 'enabled' && value) {
+        const hasPermission = await NotificationService.requestPermissions();
+        if (hasPermission) {
+          // Reschedule all pending reminders
+          const reminders = await StorageService.loadReminders();
+          const pendingReminders = reminders.filter(r => r.status === 'pending');
+          
+          for (const reminder of pendingReminders) {
+            try {
+              await NotificationService.scheduleReminderNotification(reminder);
+            } catch (error) {
+              console.error(`Error rescheduling notification for reminder ${reminder.id}:`, error);
+            }
+          }
+          Alert.alert('Notifications Enabled', 'Reminder notifications have been enabled.');
+        } else {
+          // If permission denied, revert the toggle
+          await SettingsService.updateNotificationSettings({ enabled: false });
+          setSettings({
+            ...settings,
+            notifications: { ...settings.notifications, enabled: false }
+          });
+          Alert.alert('Permission Denied', 'Notification permissions are required to enable notifications.');
+        }
+      }
     } catch (error) {
       console.error('Error updating notification settings:', error);
-    }
-  };
-
-  const handleDataSyncChange = async (field: keyof UserSettings['dataSync'], value: any) => {
-    if (!settings) return;
-    
-    try {
-      await SettingsService.updateDataSyncSettings({ [field]: value });
-      setSettings({
-        ...settings,
-        dataSync: { ...settings.dataSync, [field]: value }
-      });
-    } catch (error) {
-      console.error('Error updating data sync settings:', error);
+      Alert.alert('Error', 'Failed to update notification settings');
     }
   };
 
@@ -149,7 +216,7 @@ const ProfileScreen = () => {
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>First Name</Text>
                 {renderInput(
-                  settings.personalInfo.firstName,
+                  editedPersonalInfo?.firstName || settings.personalInfo.firstName,
                   'Enter your first name',
                   (text) => handlePersonalInfoChange('firstName', text)
                 )}
@@ -158,7 +225,7 @@ const ProfileScreen = () => {
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Last Name</Text>
                 {renderInput(
-                  settings.personalInfo.lastName,
+                  editedPersonalInfo?.lastName || settings.personalInfo.lastName,
                   'Enter your last name',
                   (text) => handlePersonalInfoChange('lastName', text)
                 )}
@@ -167,7 +234,7 @@ const ProfileScreen = () => {
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Phone Number</Text>
                 {renderInput(
-                  settings.personalInfo.phoneNumber,
+                  editedPersonalInfo?.phoneNumber || settings.personalInfo.phoneNumber,
                   'Enter your phone number',
                   (text) => handlePersonalInfoChange('phoneNumber', text),
                   'phone-pad'
@@ -177,12 +244,30 @@ const ProfileScreen = () => {
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Email</Text>
                 {renderInput(
-                  settings.personalInfo.email,
+                  editedPersonalInfo?.email || settings.personalInfo.email,
                   'Enter your email',
                   (text) => handlePersonalInfoChange('email', text),
                   'email-address'
                 )}
               </View>
+              
+              {hasUnsavedChanges && (
+                <TouchableOpacity
+                  style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
+                  onPress={handleSavePersonalInfo}
+                  activeOpacity={0.8}
+                  disabled={isSaving}
+                >
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color={Colors.white} />
+                  ) : (
+                    <Ionicons name="checkmark-circle" size={20} color={Colors.white} />
+                  )}
+                  <Text style={styles.saveButtonText}>
+                    {isSaving ? 'Saving...' : 'Save Changes'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </SettingsDropdown>
 
@@ -196,19 +281,6 @@ const ProfileScreen = () => {
                 <Text style={styles.linkText}>View Privacy Policy</Text>
                 <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
               </TouchableOpacity>
-              
-              <View style={styles.toggleItem}>
-                <View style={styles.toggleInfo}>
-                  <Text style={styles.toggleLabel}>Enable Privacy Mode</Text>
-                  <Text style={styles.toggleDescription}>
-                    Enhanced privacy protection for your data
-                  </Text>
-                </View>
-                {renderToggle(
-                  settings.privacy.privacyMode,
-                  (value) => handlePrivacyChange('privacyMode', value)
-                )}
-              </View>
             </View>
           </SettingsDropdown>
 
@@ -225,47 +297,6 @@ const ProfileScreen = () => {
                 {renderToggle(
                   settings.notifications.enabled,
                   (value) => handleNotificationChange('enabled', value)
-                )}
-              </View>
-            </View>
-          </SettingsDropdown>
-
-          {/* Data & Sync */}
-          <SettingsDropdown title="Data & Sync" icon="cloud-outline">
-            <View style={styles.sectionContent}>
-              <View style={styles.syncItem}>
-                <Text style={styles.syncLabel}>Sync From:</Text>
-                <View style={styles.syncOptions}>
-                  {(['local', 'firebase', 'google'] as const).map((source) => (
-                    <TouchableOpacity
-                      key={source}
-                      style={[
-                        styles.syncOption,
-                        settings.dataSync.syncSource === source && styles.syncOptionActive
-                      ]}
-                      onPress={() => handleDataSyncChange('syncSource', source)}
-                    >
-                      <Text style={[
-                        styles.syncOptionText,
-                        settings.dataSync.syncSource === source && styles.syncOptionTextActive
-                      ]}>
-                        {source.charAt(0).toUpperCase() + source.slice(1)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-              
-              <View style={styles.toggleItem}>
-                <View style={styles.toggleInfo}>
-                  <Text style={styles.toggleLabel}>Reminders</Text>
-                  <Text style={styles.toggleDescription}>
-                    Sync reminders across devices
-                  </Text>
-                </View>
-                {renderToggle(
-                  settings.dataSync.remindersSync,
-                  (value) => handleDataSyncChange('remindersSync', value)
                 )}
               </View>
             </View>
@@ -329,7 +360,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xl,
   },
   sectionContent: {
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.xs,
   },
   inputGroup: {
     marginBottom: Spacing.md,
@@ -411,38 +442,33 @@ const styles = StyleSheet.create({
   toggleThumbActive: {
     transform: [{ translateX: 20 }],
   },
-  syncItem: {
-    marginBottom: Spacing.md,
-  },
-  syncLabel: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontWeight: '500',
-    marginBottom: Spacing.sm,
-  },
-  syncOptions: {
+  saveButton: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  syncOption: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.md,
-    backgroundColor: '#F6F6F6',
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  syncOptionActive: {
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    marginTop: Spacing.md,
+    shadowColor: Colors.shadow,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  syncOptionText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    fontWeight: '500',
+  saveButtonText: {
+    ...Typography.body,
+    color: Colors.white,
+    fontWeight: '600',
+    marginLeft: Spacing.sm,
   },
-      syncOptionTextActive: {
-        color: Colors.white,
-      },
-    });
+  saveButtonDisabled: {
+    opacity: 0.6,
+  },
+});
 
-    export default ProfileScreen;
+export default ProfileScreen;

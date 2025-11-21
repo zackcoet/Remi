@@ -18,8 +18,8 @@ const DropdownMenu = ({ visible, onClose }: DropdownMenuProps) => {
       icon: 'person-outline', 
       onPress: () => {
         onClose();
-        // Navigate to Profile tab - Main is the TabNavigator
-        (navigation as any).navigate('Main', { screen: 'Profile' });
+        // Navigate to Profile screen (Stack screen, not tab)
+        navigation.navigate('Profile' as never);
       }
     },
     { 
