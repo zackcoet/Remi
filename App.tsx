@@ -2,16 +2,31 @@ import React, { useState, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { onAuthStateChanged } from 'firebase/auth';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
 
 import AppNavigator from './src/navigation/AppNavigator';
 import { AppProvider } from './src/context/AppContext';
 import OnboardingScreen from './src/screens/OnboardingScreen';
+import AuthScreen from './src/screens/AuthScreen';
+import { auth } from './src/config/firebaseConfig';
+import { Colors } from './src/constants/colors';
 
 export default function App() {
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     checkFirstLaunch();
+    
+    // Listen for auth state changes
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setIsAuthenticated(!!user);
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const checkFirstLaunch = async () => {
@@ -34,11 +49,19 @@ export default function App() {
     }
   };
 
-  if (isFirstLaunch === null) {
-    // Show loading screen or splash
-    return null;
+  // Show loading screen while checking auth state
+  if (isLoading || isFirstLaunch === null) {
+    return (
+      <SafeAreaProvider>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+        <StatusBar style="auto" />
+      </SafeAreaProvider>
+    );
   }
 
+  // Show onboarding on first launch
   if (isFirstLaunch) {
     return (
       <SafeAreaProvider>
@@ -48,6 +71,17 @@ export default function App() {
     );
   }
 
+  // Show auth screen if not authenticated
+  if (!isAuthenticated) {
+    return (
+      <SafeAreaProvider>
+        <AuthScreen />
+        <StatusBar style="auto" />
+      </SafeAreaProvider>
+    );
+  }
+
+  // Show main app if authenticated
   return (
     <SafeAreaProvider>
       <AppProvider>
@@ -57,3 +91,12 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+  },
+});

@@ -1,0 +1,299 @@
+import * as Notifications from 'expo-notifications';
+import * as Device from 'expo-device';
+import { Platform } from 'react-native';
+import { Reminder } from '../types';
+
+// Configure how notifications are handled when app is in foreground
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
+export class NotificationService {
+  /**
+   * Request notification permissions
+   */
+  static async requestPermissions(): Promise<boolean> {
+    try {
+      if (!Device.isDevice) {
+        console.warn('Must use physical device for Push Notifications');
+        return false;
+      }
+
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+
+      if (finalStatus !== 'granted') {
+        console.warn('Failed to get push token for push notification!');
+        return false;
+      }
+
+      return true;
+    } catch (error) {
+      console.error('Error requesting notification permissions:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Get Expo Push Token for remote notifications
+   */
+  static async getExpoPushToken(): Promise<string | null> {
+    try {
+      const hasPermission = await this.requestPermissions();
+      if (!hasPermission) {
+        return null;
+      }
+
+      const tokenData = await Notifications.getExpoPushTokenAsync({
+        projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || 'remi-1dc53',
+      });
+
+      return tokenData.data;
+    } catch (error) {
+      console.error('Error getting Expo push token:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Schedule a local notification for a reminder
+   */
+  static async scheduleReminderNotification(reminder: Reminder): Promise<string | null> {
+    try {
+      const hasPermission = await this.requestPermissions();
+      if (!hasPermission) {
+        console.warn('Notification permissions not granted');
+        return null;
+      }
+
+      // Parse reminder date and time
+      const reminderDate = new Date(`${reminder.date}T${reminder.time}`);
+      const now = new Date();
+
+      // Don't schedule notifications for past dates
+      if (reminderDate < now) {
+        console.warn('Cannot schedule notification for past date');
+        return null;
+      }
+
+      // Schedule main notification
+      const notificationId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Reminder',
+          body: reminder.title,
+          data: {
+            reminderId: reminder.id,
+            type: 'reminder',
+          },
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+        },
+        trigger: reminderDate,
+      });
+
+      // Schedule early reminder if enabled
+      if (reminder.earlyReminder && reminder.earlyReminderMinutes > 0) {
+        const earlyReminderDate = new Date(reminderDate);
+        earlyReminderDate.setMinutes(
+          earlyReminderDate.getMinutes() - reminder.earlyReminderMinutes
+        );
+
+        // Only schedule if early reminder is in the future
+        if (earlyReminderDate > now) {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: 'Reminder (Early)',
+              body: `${reminder.title} - in ${reminder.earlyReminderMinutes} minutes`,
+              data: {
+                reminderId: reminder.id,
+                type: 'reminder',
+                isEarlyReminder: true,
+              },
+              sound: true,
+              priority: Notifications.AndroidNotificationPriority.HIGH,
+            },
+            trigger: earlyReminderDate,
+          });
+        }
+      }
+
+      // Handle repeat reminders
+      if (reminder.repeat !== 'none') {
+        const repeatInterval = this.getRepeatInterval(reminder.repeat);
+        if (repeatInterval) {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: 'Reminder',
+              body: reminder.title,
+              data: {
+                reminderId: reminder.id,
+                type: 'reminder',
+                isRepeat: true,
+              },
+              sound: true,
+              priority: Notifications.AndroidNotificationPriority.HIGH,
+            },
+            trigger: {
+              repeats: true,
+              ...repeatInterval,
+            },
+          });
+        }
+      }
+
+      return notificationId;
+    } catch (error) {
+      console.error('Error scheduling notification:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Cancel a scheduled notification
+   */
+  static async cancelNotification(notificationId: string): Promise<void> {
+    try {
+      await Notifications.cancelScheduledNotificationAsync(notificationId);
+    } catch (error) {
+      console.error('Error canceling notification:', error);
+    }
+  }
+
+  /**
+   * Cancel all notifications for a reminder
+   */
+  static async cancelReminderNotifications(reminderId: string): Promise<void> {
+    try {
+      const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+      
+      for (const notification of scheduledNotifications) {
+        if (notification.content.data?.reminderId === reminderId) {
+          await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+        }
+      }
+    } catch (error) {
+      console.error('Error canceling reminder notifications:', error);
+    }
+  }
+
+  /**
+   * Cancel all scheduled notifications
+   */
+  static async cancelAllNotifications(): Promise<void> {
+    try {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+    } catch (error) {
+      console.error('Error canceling all notifications:', error);
+    }
+  }
+
+  /**
+   * Get all scheduled notifications
+   */
+  static async getScheduledNotifications(): Promise<Notifications.NotificationRequest[]> {
+    try {
+      return await Notifications.getAllScheduledNotificationsAsync();
+    } catch (error) {
+      console.error('Error getting scheduled notifications:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get repeat interval for reminder repeat type
+   */
+  private static getRepeatInterval(
+    repeat: 'daily' | 'weekly' | 'monthly'
+  ): { seconds?: number; minutes?: number; hours?: number; days?: number } | null {
+    switch (repeat) {
+      case 'daily':
+        return { days: 1 };
+      case 'weekly':
+        return { days: 7 };
+      case 'monthly':
+        return { days: 30 };
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * Set up notification listeners
+   */
+  static setupNotificationListeners(
+    onNotificationReceived?: (notification: Notifications.Notification) => void,
+    onNotificationTapped?: (response: Notifications.NotificationResponse) => void
+  ): {
+    removeReceivedListener: () => void;
+    removeResponseListener: () => void;
+  } {
+    // Listener for notifications received while app is foregrounded
+    const receivedSubscription = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        console.log('Notification received:', notification);
+        onNotificationReceived?.(notification);
+      }
+    );
+
+    // Listener for when user taps on notification
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        console.log('Notification tapped:', response);
+        onNotificationTapped?.(response);
+      }
+    );
+
+    return {
+      removeReceivedListener: () => receivedSubscription.remove(),
+      removeResponseListener: () => responseSubscription.remove(),
+    };
+  }
+
+  /**
+   * Get badge count
+   */
+  static async getBadgeCount(): Promise<number> {
+    try {
+      return await Notifications.getBadgeCountAsync();
+    } catch (error) {
+      console.error('Error getting badge count:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Set badge count
+   */
+  static async setBadgeCount(count: number): Promise<void> {
+    try {
+      await Notifications.setBadgeCountAsync(count);
+    } catch (error) {
+      console.error('Error setting badge count:', error);
+    }
+  }
+
+  /**
+   * Clear badge count
+   */
+  static async clearBadge(): Promise<void> {
+    try {
+      await Notifications.setBadgeCountAsync(0);
+    } catch (error) {
+      console.error('Error clearing badge:', error);
+    }
+  }
+}
+
+
+
+
+
