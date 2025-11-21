@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { SafeAreaView, Text, View, TouchableOpacity, StyleSheet, ScrollView, Modal, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
@@ -14,6 +14,36 @@ export default function RemindersScreen() {
   const [showActionModal, setShowActionModal] = useState(false);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const [currentTime, setCurrentTime] = useState(new Date());
+
+  // Update current time every second to check for reminders that should disappear
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000); // Update every second
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Filter out completed reminders that were completed more than 2 minutes ago
+  const visibleReminders = useMemo(() => {
+    const twoMinutesAgo = new Date(currentTime.getTime() - 2 * 60 * 1000);
+    
+    return reminders.filter(reminder => {
+      // Show all pending reminders
+      if (reminder.status === 'pending') {
+        return true;
+      }
+      
+      // For completed reminders, only show if completed less than 2 minutes ago
+      if (reminder.status === 'done' && reminder.completedAt) {
+        return reminder.completedAt > twoMinutesAgo;
+      }
+      
+      // If no completedAt date, show it (shouldn't happen, but just in case)
+      return true;
+    });
+  }, [reminders, currentTime]);
 
   const handleAddCategory = async (name: string, color: string) => {
     try {
@@ -41,9 +71,9 @@ export default function RemindersScreen() {
     }));
   };
 
-  // Get reminders for a specific category
+  // Get reminders for a specific category (using filtered reminders)
   const getRemindersByCategory = (categoryId: string): Reminder[] => {
-    return reminders.filter(reminder => reminder.categoryId === categoryId);
+    return visibleReminders.filter(reminder => reminder.categoryId === categoryId);
   };
 
   const renderCategoryCard = (category: Category) => {

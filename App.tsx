@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged } from 'firebase/auth';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import * as Notifications from 'expo-notifications';
 
 import AppNavigator from './src/navigation/AppNavigator';
 import { AppProvider } from './src/context/AppContext';
@@ -11,6 +12,7 @@ import OnboardingScreen from './src/screens/OnboardingScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import { auth } from './src/config/firebaseConfig';
 import { Colors } from './src/constants/colors';
+import { NotificationService } from './src/services/notificationService';
 
 export default function App() {
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
@@ -26,7 +28,31 @@ export default function App() {
       setIsLoading(false);
     });
 
-    return () => unsubscribe();
+    // Set up notification handlers
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+
+    // Set up notification listeners
+    const notificationListeners = NotificationService.setupNotificationListeners(
+      (notification) => {
+        console.log('Notification received:', notification);
+      },
+      (response) => {
+        console.log('Notification tapped:', response);
+        // You can navigate to reminders screen here if needed
+      }
+    );
+
+    return () => {
+      unsubscribe();
+      notificationListeners.removeReceivedListener();
+      notificationListeners.removeResponseListener();
+    };
   }, []);
 
   const checkFirstLaunch = async () => {

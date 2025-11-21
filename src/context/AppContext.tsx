@@ -6,6 +6,7 @@ import { generateMockReminders } from '../utils/mockReminders';
 import { generateMockCategories } from '../utils/mockCategories';
 import { FirebaseService } from '../services/firebaseService';
 import { CategorySeedService } from '../services/categorySeedService';
+import { NotificationService } from '../services/notificationService';
 
 type AppAction = 
   | { type: 'SET_LOADING'; payload: boolean }
@@ -135,6 +136,26 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
   // Load initial data
   useEffect(() => {
     loadInitialData();
+    
+    // Request notification permissions on app start
+    NotificationService.requestPermissions();
+    
+    // Schedule notifications for all pending reminders
+    const scheduleAllReminders = async () => {
+      const reminders = await StorageService.loadReminders();
+      const pendingReminders = reminders.filter(r => r.status === 'pending');
+      
+      for (const reminder of pendingReminders) {
+        try {
+          await NotificationService.scheduleReminderNotification(reminder);
+        } catch (error) {
+          console.error(`Error scheduling notification for reminder ${reminder.id}:`, error);
+        }
+      }
+    };
+    
+    // Schedule notifications after a short delay to ensure permissions are granted
+    setTimeout(scheduleAllReminders, 1000);
   }, []);
 
   const loadInitialData = async () => {
@@ -280,6 +301,17 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
       // Save to local storage
       await StorageService.addReminder(newReminder);
       
+      // Schedule notification for the reminder
+      if (newReminder.status === 'pending') {
+        try {
+          await NotificationService.scheduleReminderNotification(newReminder);
+          console.log('Notification scheduled for reminder:', newReminder.id);
+        } catch (notifError) {
+          console.error('Error scheduling notification:', notifError);
+          // Don't fail the reminder creation if notification fails
+        }
+      }
+      
       // Update state
       dispatch({ type: 'ADD_REMINDER', payload: newReminder });
       
@@ -298,8 +330,21 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
 
   const updateReminder = async (reminder: Reminder) => {
     try {
+      // Cancel existing notifications for this reminder
+      await NotificationService.cancelReminderNotifications(reminder.id);
+      
       // Update local storage
       await StorageService.updateReminder(reminder);
+      
+      // Reschedule notification if reminder is still pending
+      if (reminder.status === 'pending') {
+        try {
+          await NotificationService.scheduleReminderNotification(reminder);
+          console.log('Notification rescheduled for reminder:', reminder.id);
+        } catch (notifError) {
+          console.error('Error rescheduling notification:', notifError);
+        }
+      }
       
       // Update state
       dispatch({ type: 'UPDATE_REMINDER', payload: reminder });
@@ -317,6 +362,9 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
 
   const deleteReminder = async (reminderId: string) => {
     try {
+      // Cancel notifications for this reminder
+      await NotificationService.cancelReminderNotifications(reminderId);
+      
       // Delete from local storage
       await StorageService.deleteReminder(reminderId);
       

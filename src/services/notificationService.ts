@@ -76,7 +76,11 @@ export class NotificationService {
       }
 
       // Parse reminder date and time
-      const reminderDate = new Date(`${reminder.date}T${reminder.time}`);
+      // reminder.date is in format "YYYY-MM-DD" and reminder.time is "HH:mm"
+      const [year, month, day] = reminder.date.split('-').map(Number);
+      const [hours, minutes] = reminder.time.split(':').map(Number);
+      
+      const reminderDate = new Date(year, month - 1, day, hours, minutes, 0);
       const now = new Date();
 
       // Don't schedule notifications for past dates
@@ -97,7 +101,9 @@ export class NotificationService {
           sound: true,
           priority: Notifications.AndroidNotificationPriority.HIGH,
         },
-        trigger: reminderDate,
+        trigger: {
+          date: reminderDate,
+        },
       });
 
       // Schedule early reminder if enabled
@@ -121,7 +127,9 @@ export class NotificationService {
               sound: true,
               priority: Notifications.AndroidNotificationPriority.HIGH,
             },
-            trigger: earlyReminderDate,
+            trigger: {
+              date: earlyReminderDate,
+            },
           });
         }
       }
