@@ -52,15 +52,6 @@ const DropdownMenu = ({ visible, onClose }: DropdownMenuProps) => {
       }
     },
     { 
-      label: 'Settings', 
-      icon: 'settings-outline', 
-      onPress: () => {
-        onClose();
-        // Navigate to Profile screen (where settings are)
-        navigation.navigate('Profile' as never);
-      }
-    },
-    { 
       label: 'Help & Support', 
       icon: 'help-circle-outline', 
       onPress: () => {

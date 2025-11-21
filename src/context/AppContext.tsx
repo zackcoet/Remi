@@ -397,6 +397,7 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
       const reminder = state.reminders.find(r => r.id === reminderId);
       if (!reminder) return;
 
+      const isCompleting = reminder.status !== 'done';
       const updatedReminder: Reminder = {
         ...reminder,
         status: reminder.status === 'done' ? 'pending' : 'done',
@@ -405,6 +406,12 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
       };
 
       await updateReminder(updatedReminder);
+
+      // If marking as completed, cancel all scheduled notifications for this reminder
+      if (isCompleting) {
+        await NotificationService.cancelReminderNotifications(reminderId);
+        console.log(`Cancelled notifications for completed reminder: ${reminderId}`);
+      }
     } catch (error) {
       console.error('Error toggling reminder completion:', error);
       throw error;
