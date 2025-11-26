@@ -50,10 +50,12 @@ export default function MemoriesScreen() {
   const loadCategoriesFromFirestore = async () => {
     try {
       setLoading(true);
+      console.log('📖 MemoriesScreen: Loading categories from Firestore...');
       
       // 1. Get all categories from Firestore
       const categoriesRef = collection(db, 'categories');
       const categoriesSnapshot = await getDocs(categoriesRef);
+      console.log('📖 MemoriesScreen: Found', categoriesSnapshot.docs.length, 'categories');
       
       const loadedCategories: MemoryCategory[] = [];
       
@@ -62,6 +64,8 @@ export default function MemoriesScreen() {
         const categoryId = categoryDoc.id;
         const categoryData = categoryDoc.data();
         const name = categoryData.name || 'Unknown';
+        
+        console.log('📖 MemoriesScreen: Processing category:', name, 'ID:', categoryId);
         
         // Resolve color - use existing or generate deterministically
         let color = categoryData.color;
@@ -74,6 +78,8 @@ export default function MemoriesScreen() {
         const memoriesSnapshot = await getDocs(memoriesRef);
         const memoryCount = memoriesSnapshot.size;
         
+        console.log('📖 MemoriesScreen: Category', name, 'has', memoryCount, 'memories');
+        
         // 4. Build MemoryCategory object
         loadedCategories.push({
           id: categoryId,
@@ -83,9 +89,10 @@ export default function MemoriesScreen() {
         });
       }
       
+      console.log('✅ MemoriesScreen: Loaded', loadedCategories.length, 'categories');
       setCategories(loadedCategories);
     } catch (error) {
-      console.error("Error loading categories:", error);
+      console.error("❌ MemoriesScreen: Error loading categories:", error);
     } finally {
       setLoading(false);
     }
@@ -112,7 +119,13 @@ export default function MemoriesScreen() {
   }, [navigation, route.params, refreshNotes]);
 
   const handleCategoryPress = (category: MemoryCategory) => {
-    (navigation as any).navigate('CategoryNotes', { category });
+    (navigation as any).navigate('CategoryNotes', { 
+      category: {
+        id: category.id,
+        name: category.name,
+        color: category.color
+      }
+    });
   };
 
   const handleAddCategory = () => {
@@ -167,28 +180,28 @@ export default function MemoriesScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        <View style={styles.content}>
-          {loading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={Colors.primary} />
-              <Text style={styles.loadingText}>Loading categories...</Text>
-            </View>
-          ) : categories.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Ionicons name="folder-outline" size={64} color={Colors.textLight} />
-              <Text style={styles.emptyTitle}>No Categories Yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Tap the + button to create your first category
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.categoriesList}>
-              {categories.map(renderCategoryCard)}
-            </View>
-          )}
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.loadingText}>Loading categories...</Text>
         </View>
-      </ScrollView>
+      ) : categories.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="folder-outline" size={64} color={Colors.textLight} />
+          <Text style={styles.emptyTitle}>No Categories Yet</Text>
+          <Text style={styles.emptySubtitle}>
+            Tap the + button to create your first category
+          </Text>
+        </View>
+      ) : (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: 40 }}
+          showsVerticalScrollIndicator={false}
+        >
+          {categories.map(renderCategoryCard)}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -214,16 +227,6 @@ const styles = StyleSheet.create({
   addButton: {
     padding: Spacing.xs,
   },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xl,
-  },
-  categoriesList: {
-    gap: Spacing.md,
-  },
   categoryCard: {
     backgroundColor: Colors.white,
     borderRadius: BorderRadius.lg,
@@ -242,7 +245,7 @@ const styles = StyleSheet.create({
   categoryHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    flex: 1,
     padding: Spacing.md,
   },
   categoryCardContent: {

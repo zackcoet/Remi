@@ -7,6 +7,9 @@ import AddCategoryModal from "../components/AddCategoryModal";
 import { useApp } from "../context/AppContext";
 import { Colors, Spacing, BorderRadius, Typography } from "../constants/colors";
 import { fetchAllCategoryReminders, type ReminderListItem } from "../services/reminderStorage";
+import { formatLocalDateTime } from "../utils/dateUtils";
+import { doc, deleteDoc } from "firebase/firestore";
+import { db } from "../config/firebaseConfig";
 
 type ReminderCategoryGroup = {
   categoryId: string;
@@ -25,11 +28,14 @@ export default function RemindersScreen() {
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
 
-  // Group reminders by category
+  // Group reminders by category (only pending reminders)
   const groupedReminders = useMemo<ReminderCategoryGroup[]>(() => {
     const map = new Map<string, ReminderCategoryGroup>();
 
-    for (const r of reminders) {
+    // Filter to only pending reminders
+    const pendingReminders = reminders.filter(r => r.status === "pending" || !r.status);
+
+    for (const r of pendingReminders) {
       const key = r.categoryId;
       const existing = map.get(key);
       const color = r.categoryColor ?? Colors.primary;
@@ -83,6 +89,21 @@ export default function RemindersScreen() {
     }));
   };
 
+  const handleDeleteReminder = async (reminderId: string, categoryId: string) => {
+    try {
+      // Delete from Firestore
+      const reminderRef = doc(db, "categories", categoryId, "reminders", reminderId);
+      await deleteDoc(reminderRef);
+      console.log("✅ RemindersScreen: Deleted reminder", reminderId);
+
+      // Update local state immediately
+      setReminders(prev => prev.filter(r => r.id !== reminderId));
+    } catch (error) {
+      console.error("❌ RemindersScreen: Error deleting reminder:", error);
+      // Optionally show an error message to the user
+    }
+  };
+
   const handleAddCategory = async (name: string, color: string) => {
     try {
       await addCategory(name, color);
@@ -102,14 +123,9 @@ export default function RemindersScreen() {
     navigation.navigate('NewReminder' as never);
   };
 
-  const formatDateTime = (datetime: string | null): string => {
+  const formatDateTime = (datetime: Date | null): string => {
     if (!datetime) return '';
-    try {
-      const date = new Date(datetime);
-      return date.toLocaleString();
-    } catch {
-      return datetime;
-    }
+    return formatLocalDateTime(datetime);
   };
 
   return (
@@ -150,7 +166,7 @@ export default function RemindersScreen() {
           showsVerticalScrollIndicator={false}
         >
           {groupedReminders.map(group => {
-            const isExpanded = expandedCategories[group.categoryId] ?? true;
+            const isExpanded = expandedCategories[group.categoryId] ?? false;
             const reminderCount = group.reminders.length;
             const cardBackground = group.categoryColor + "15";
 
@@ -192,12 +208,22 @@ export default function RemindersScreen() {
                   <View style={styles.dropdownContent}>
                     {group.reminders.map(item => (
                       <View key={item.id} style={styles.reminderItem}>
-                        <Text style={styles.reminderText}>{item.reminder}</Text>
-                        {item.datetime ? (
-                          <Text style={styles.datetimeText}>
-                            {formatDateTime(item.datetime)}
-                          </Text>
-                        ) : null}
+                        <View style={[styles.reminderColorDot, { backgroundColor: group.categoryColor }]} />
+                        <View style={styles.reminderContent}>
+                          <Text style={styles.reminderText}>{item.reminder}</Text>
+                          {item.datetime ? (
+                            <Text style={styles.datetimeText}>
+                              {formatDateTime(item.datetime)}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <TouchableOpacity
+                          style={styles.completionButton}
+                          onPress={() => handleDeleteReminder(item.id, item.categoryId)}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Ionicons name="ellipse-outline" size={24} color={Colors.textSecondary} />
+                        </TouchableOpacity>
                       </View>
                     ))}
                   </View>
@@ -357,6 +383,8 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.xs,
   },
   reminderItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: Colors.white,
     borderRadius: BorderRadius.md,
     padding: Spacing.md,
@@ -370,6 +398,15 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 1,
   },
+  reminderColorDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    marginRight: Spacing.md,
+  },
+  reminderContent: {
+    flex: 1,
+  },
   reminderText: {
     ...Typography.body,
     color: Colors.textPrimary,
@@ -380,6 +417,10 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.textLight,
     fontSize: 12,
+  },
+  completionButton: {
+    padding: Spacing.xs,
+    marginLeft: Spacing.sm,
   },
   emptyState: {
     flex: 1,

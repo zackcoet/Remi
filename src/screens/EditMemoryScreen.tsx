@@ -7,10 +7,20 @@ import { useApp } from "../context/AppContext";
 import { Colors, Spacing, BorderRadius, Typography } from "../constants/colors";
 import { Note } from "../types";
 import { StorageService } from "../services/storageService";
+import { doc, deleteDoc } from "firebase/firestore";
+import { db } from "../config/firebaseConfig";
 
 interface EditMemoryScreenParams {
   note?: Note;
+  memory?: {
+    id: string;
+    title: string;
+    content: string;
+    createdAt: Date;
+    updatedAt: Date;
+  };
   category?: string;
+  categoryId?: string;
   categoryColor?: string;
 }
 
@@ -19,22 +29,28 @@ const EditMemoryScreen = () => {
   const route = useRoute();
   const params = (route.params as EditMemoryScreenParams) || {};
   const existingNote = params.note;
+  const existingMemory = params.memory;
   const categoryParam = params.category || "Uncategorized";
+  const categoryId = params.categoryId;
   const categoryColor = params.categoryColor;
   const { updateNote, deleteNote, addNote, refreshNotes } = useApp();
 
-  const [title, setTitle] = useState(existingNote?.title || "");
-  const [content, setContent] = useState(existingNote?.content || "");
+  // Use memory data if available, otherwise fall back to note
+  const [title, setTitle] = useState(existingMemory?.title || existingNote?.title || "");
+  const [content, setContent] = useState(existingMemory?.content || existingNote?.content || "");
   const [isPinned, setIsPinned] = useState(existingNote?.pinned || false);
   const [hasChanges, setHasChanges] = useState(false);
 
   useEffect(() => {
-    if (existingNote) {
+    if (existingMemory) {
+      setTitle(existingMemory.title || "");
+      setContent(existingMemory.content || "");
+    } else if (existingNote) {
       setTitle(existingNote.title || "");
       setContent(existingNote.content || "");
       setIsPinned(existingNote.pinned || false);
     }
-  }, [existingNote]);
+  }, [existingMemory, existingNote]);
 
   useEffect(() => {
     const hasTitleChange = existingNote?.title !== title;
@@ -48,8 +64,8 @@ const EditMemoryScreen = () => {
   };
 
   const handleBack = () => {
-    // Auto-save new notes when going back
-    if (!existingNote && (title.trim() || content.trim())) {
+    // Auto-save new notes when going back (only for local notes, not Firestore memories)
+    if (!existingNote && !existingMemory && (title.trim() || content.trim())) {
       handleSave();
     } else {
       navigation.goBack();
@@ -127,28 +143,49 @@ const EditMemoryScreen = () => {
   };
 
   const handleDelete = () => {
-    if (!existingNote) {
-      // If it's a new note, just go back
+    // If it's a new note/memory, just go back
+    if (!existingNote && !existingMemory) {
       navigation.goBack();
       return;
     }
 
-    Alert.alert("Delete Note", "Are you sure you want to delete this note?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await deleteNote(existingNote.id);
-            navigation.goBack();
-          } catch (error) {
-            console.error("Error deleting note:", error);
-            Alert.alert("Error", "Failed to delete note. Please try again.");
-          }
+    Alert.alert(
+      "Delete Note?",
+      "This note will be permanently deleted.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              // Delete from Firestore if it's a memory
+              if (existingMemory && categoryId) {
+                console.log("🗑️ Deleting memory from Firestore:", categoryId, existingMemory.id);
+                const memoryRef = doc(db, "categories", categoryId, "memories", existingMemory.id);
+                await deleteDoc(memoryRef);
+                console.log("✅ Memory deleted from Firestore");
+                
+                // Navigate back and refresh
+                navigation.goBack();
+                // Trigger refresh in CategoryNotesScreen via focus listener
+                return;
+              }
+              
+              // Fallback: delete from local storage if it's a note
+              if (existingNote) {
+                await deleteNote(existingNote.id);
+              }
+              
+              navigation.goBack();
+            } catch (error) {
+              console.error("Error deleting note:", error);
+              Alert.alert("Error", "Failed to delete note. Please try again.");
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   return (
@@ -159,37 +196,39 @@ const EditMemoryScreen = () => {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Note</Text>
         <View style={styles.headerRight}>
-          <TouchableOpacity
-            onPress={togglePin}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={styles.pinButton}
-          >
-            <Ionicons 
-              name={isPinned ? "pin" : "pin-outline"} 
-              size={24} 
-              color={isPinned ? Colors.primary : Colors.textSecondary} 
-            />
-          </TouchableOpacity>
-          {existingNote && (
-            <>
+          <View style={styles.iconRow}>
+            <TouchableOpacity
+              onPress={togglePin}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.pinButton}
+            >
+              <Ionicons 
+                name={isPinned ? "pin" : "pin-outline"} 
+                size={24} 
+                color={isPinned ? Colors.primary : Colors.textSecondary} 
+              />
+            </TouchableOpacity>
+            {(existingNote || existingMemory) && (
               <TouchableOpacity
                 onPress={handleDelete}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 style={styles.deleteButton}
               >
-                <Ionicons name="trash-outline" size={24} color={Colors.error || Colors.textSecondary} />
+                <Ionicons name="trash-outline" size={24} color="#E53935" />
               </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSave}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                disabled={!hasChanges}
-                style={[styles.saveButton, !hasChanges && styles.saveButtonDisabled]}
-              >
-                <Text style={[styles.saveButtonText, !hasChanges && styles.saveButtonTextDisabled]}>
-                  Save
-                </Text>
-              </TouchableOpacity>
-            </>
+            )}
+          </View>
+          {existingNote && (
+            <TouchableOpacity
+              onPress={handleSave}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              disabled={!hasChanges}
+              style={[styles.saveButton, !hasChanges && styles.saveButtonDisabled]}
+            >
+              <Text style={[styles.saveButtonText, !hasChanges && styles.saveButtonTextDisabled]}>
+                Save
+              </Text>
+            </TouchableOpacity>
           )}
         </View>
       </View>
@@ -244,11 +283,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.md,
   },
+  iconRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   pinButton: {
     padding: Spacing.xs,
   },
   deleteButton: {
     padding: Spacing.xs,
+    marginLeft: 16,
   },
   saveButton: {
     paddingHorizontal: Spacing.md,

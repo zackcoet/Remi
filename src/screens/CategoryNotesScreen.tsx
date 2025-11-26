@@ -1,69 +1,118 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute, useNavigation } from "@react-navigation/native";
+import { collection, getDocs, deleteDoc, doc } from "firebase/firestore";
+import { db } from "../config/firebaseConfig";
 import { Colors, Spacing, BorderRadius, Typography } from "../constants/colors";
-import { useApp } from "../context/AppContext";
-import { Note } from "../types";
 
 interface CategoryNotesScreenParams {
   category: {
+    id?: string;
     name: string;
     color: string;
   };
 }
+
+type MemoryItem = {
+  id: string;
+  title: string;
+  content: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 export default function CategoryNotesScreen() {
   const route = useRoute();
   const navigation = useNavigation();
   const params = (route.params as CategoryNotesScreenParams) || {};
   const category = params.category || { name: "Uncategorized", color: Colors.primary };
-  const { notes, refreshNotes } = useApp();
-  const [categoryNotes, setCategoryNotes] = useState<Note[]>([]);
+  const [categoryNotes, setCategoryNotes] = useState<MemoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Filter notes by category
-    const categoryName = category?.name || "Uncategorized";
-    const filtered = notes.filter(note => (note.category || "Uncategorized") === categoryName);
-    // Sort by updatedAt (most recent first)
-    const sorted = filtered.sort((a, b) => {
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-    });
-    setCategoryNotes(sorted);
-  }, [notes, category?.name]);
-
-  useEffect(() => {
-    // ✅ Handle saved note from EditMemoryScreen immediately
-    if (route.params?.savedNote) {
-      const savedNote = route.params.savedNote as Note;
+  const loadMemoriesFromFirestore = async () => {
+    try {
+      setLoading(true);
+      console.log('📖 CategoryNotes: Loading memories for category:', category.name);
       
-      // Update local state immediately for instant feedback
-      setCategoryNotes((prev) => {
-        // Remove old note if it exists (for updates)
-        const filtered = prev.filter((n) => n.id !== savedNote.id);
-        // Add/update the saved note at the beginning (most recent first)
-        return [savedNote, ...filtered].sort((a, b) => {
-          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      // Get category ID from params or find by name
+      let categoryId = category.id;
+      
+      if (!categoryId) {
+        console.log('📖 CategoryNotes: Category ID not provided, searching by name...');
+        // Find category by name
+        const categoriesRef = collection(db, 'categories');
+        const categoriesSnapshot = await getDocs(categoriesRef);
+        const foundCategory = categoriesSnapshot.docs.find(
+          doc => doc.data().name === category.name
+        );
+        if (foundCategory) {
+          categoryId = foundCategory.id;
+          console.log('✅ CategoryNotes: Found category ID:', categoryId);
+        } else {
+          console.log('❌ CategoryNotes: Category not found:', category.name);
+          setCategoryNotes([]);
+          return;
+        }
+      }
+
+      // Load memories from nested structure
+      const memoriesPath = `categories/${categoryId}/memories`;
+      console.log('📖 CategoryNotes: Loading from path:', memoriesPath);
+      const memoriesRef = collection(db, 'categories', categoryId, 'memories');
+      const memoriesSnapshot = await getDocs(memoriesRef);
+      
+      console.log('📖 CategoryNotes: Found', memoriesSnapshot.docs.length, 'memory documents');
+      
+      const loadedMemories: MemoryItem[] = [];
+      memoriesSnapshot.docs.forEach((doc) => {
+        const data = doc.data();
+        console.log('📖 CategoryNotes: Memory doc:', doc.id, data);
+        // Use title and content from memory data
+        const title = data.title || 'Untitled';
+        const content = data.content || '';
+        loadedMemories.push({
+          id: doc.id,
+          title: title,
+          content: content,
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || data.createdAt?.toDate() || new Date(),
         });
       });
 
-      // Refresh from context to ensure consistency
-      refreshNotes();
+      // Sort by createdAt (most recent first)
+      loadedMemories.sort((a, b) => {
+        return b.createdAt.getTime() - a.createdAt.getTime();
+      });
+
+      console.log('✅ CategoryNotes: Loaded', loadedMemories.length, 'memories');
+      setCategoryNotes(loadedMemories);
+    } catch (error) {
+      console.error('❌ CategoryNotes: Error loading memories:', error);
+      setCategoryNotes([]);
+    } finally {
+      setLoading(false);
     }
-  }, [route.params?.savedNote, refreshNotes]);
+  };
 
   useEffect(() => {
-    // Refresh notes when screen comes into focus
+    loadMemoriesFromFirestore();
+  }, [category.id, category.name]);
+
+  useEffect(() => {
+    // Refresh when screen comes into focus
     const unsubscribe = navigation.addListener('focus', () => {
-      refreshNotes();
+      loadMemoriesFromFirestore();
     });
     return unsubscribe;
-  }, [navigation, refreshNotes]);
+  }, [navigation, category.id, category.name]);
 
-  const handleNotePress = (note: Note) => {
+  const handleNotePress = (memory: MemoryItem) => {
+    // Navigate to edit/view memory screen
     navigation.navigate('EditMemory' as never, { 
-      note, 
-      category: category?.name || "Uncategorized", 
+      memory,
+      category: category?.name || "Uncategorized",
+      categoryId: category?.id,
       categoryColor: category?.color || Colors.primary 
     } as never);
   };
@@ -75,12 +124,79 @@ export default function CategoryNotesScreen() {
     } as never);
   };
 
-  const getPreviewText = (note: Note): string => {
-    if (note.content) {
-      const firstLine = note.content.split('\n')[0];
+  const handleDeleteCategory = async () => {
+    // Show confirmation alert
+    Alert.alert(
+      "Delete Category?",
+      "Are you sure you want to delete this category and all of its memories?",
+      [
+        {
+          text: "Cancel",
+          style: "cancel"
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              // Get category ID
+              let categoryId = category.id;
+              
+              if (!categoryId) {
+                // Find category by name if ID not provided
+                const categoriesRef = collection(db, 'categories');
+                const categoriesSnapshot = await getDocs(categoriesRef);
+                const foundCategory = categoriesSnapshot.docs.find(
+                  doc => doc.data().name === category.name
+                );
+                if (foundCategory) {
+                  categoryId = foundCategory.id;
+                } else {
+                  console.error('❌ CategoryNotes: Cannot delete - category not found');
+                  Alert.alert("Error", "Category not found");
+                  return;
+                }
+              }
+
+              console.log('🗑️ CategoryNotes: Deleting category:', categoryId);
+
+              // Delete all memories in the subcollection first
+              const memoriesRef = collection(db, 'categories', categoryId, 'memories');
+              const memoriesSnapshot = await getDocs(memoriesRef);
+              
+              console.log('🗑️ CategoryNotes: Found', memoriesSnapshot.docs.length, 'memories to delete');
+              
+              // Delete each memory document
+              const deletePromises = memoriesSnapshot.docs.map(memoryDoc => 
+                deleteDoc(doc(db, 'categories', categoryId, 'memories', memoryDoc.id))
+              );
+              
+              await Promise.all(deletePromises);
+              console.log('✅ CategoryNotes: Deleted all memories');
+
+              // Delete the category document
+              const categoryRef = doc(db, 'categories', categoryId);
+              await deleteDoc(categoryRef);
+              console.log('✅ CategoryNotes: Deleted category document');
+
+              // Navigate back to Memories screen
+              navigation.goBack();
+            } catch (error) {
+              console.error('❌ CategoryNotes: Error deleting category:', error);
+              Alert.alert("Error", "Failed to delete category. Please try again.");
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const getPreviewText = (memory: MemoryItem): string => {
+    if (memory.content) {
+      const firstLine = memory.content.split('\n')[0];
       return firstLine.length > 80 ? firstLine.substring(0, 80) + '...' : firstLine;
     }
-    return note.summary || '';
+    return '';
   };
 
   const formatDate = (date: Date): string => {
@@ -116,42 +232,55 @@ export default function CategoryNotesScreen() {
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{category?.name || "Uncategorized"}</Text>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={handleAddNote}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="create-outline" size={28} color={Colors.primary} />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={handleAddNote}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="create-outline" size={28} color={Colors.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.headerIconButton, { marginLeft: Spacing.sm }]}
+            onPress={handleDeleteCategory}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="trash-outline" size={24} color={Colors.error} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Notes List */}
-      {categoryNotes.length === 0 ? (
+      {loading ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Loading memories...</Text>
+        </View>
+      ) : categoryNotes.length === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="document-text-outline" size={64} color={Colors.textLight} />
-          <Text style={styles.emptyTitle}>No Notes Yet</Text>
+          <Text style={styles.emptyTitle}>No Memories Yet</Text>
           <Text style={styles.emptySubtitle}>
-            Tap the + button to create your first note
+            Tap the + button to create your first memory
           </Text>
         </View>
       ) : (
         <ScrollView style={styles.notesList} showsVerticalScrollIndicator={false}>
-          {categoryNotes.map((note) => (
+          {categoryNotes.map((memory) => (
             <TouchableOpacity
-              key={note.id}
+              key={memory.id}
               style={styles.noteItem}
-              onPress={() => handleNotePress(note)}
+              onPress={() => handleNotePress(memory)}
               activeOpacity={0.7}
             >
               <View style={styles.noteContent}>
                 <Text style={styles.noteTitle} numberOfLines={1}>
-                  {note.title || 'Untitled'}
+                  {memory.title || 'Untitled'}
                 </Text>
                 <Text style={styles.notePreview} numberOfLines={2}>
-                  {getPreviewText(note) || 'No content'}
+                  {getPreviewText(memory) || 'No content'}
                 </Text>
                 <Text style={styles.noteDate}>
-                  {formatDate(note.updatedAt)}
+                  {formatDate(memory.updatedAt)}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
@@ -190,7 +319,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginHorizontal: Spacing.md,
   },
-  addButton: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerIconButton: {
     padding: Spacing.xs,
   },
   notesList: {
@@ -247,4 +380,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
   },
 });
+
 

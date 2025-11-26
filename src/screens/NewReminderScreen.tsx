@@ -17,6 +17,8 @@ import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import { parseReminderText } from '../services/reminderParser';
 import { detectCategory } from '../utils/categoryDetection';
 import { FirebaseService } from '../services/firebaseService';
+import { parseLocalDateTime } from '../utils/dateUtils';
+import { Timestamp } from 'firebase/firestore';
 
 export default function NewReminderScreen() {
   const navigation = useNavigation();
@@ -31,34 +33,70 @@ export default function NewReminderScreen() {
     try {
       // Step 1: Parse the reminder text using AI
       const parsed = await parseReminderText(text);
-      console.log("✅ Parsed reminder:", parsed);
+      console.log("✅ Parsed reminder:", JSON.stringify(parsed, null, 2));
 
-      // Step 2: Detect category using hybrid approach
-      const categoryDetection = detectCategory(text, parsed.memory.category);
-      console.log("🔍 Category detection:", categoryDetection);
+      // Step 2: Determine category name - ONLY create if AI explicitly assigns one
+      let categoryId: string | null = null;
+      if (parsed.memory?.category) {
+        const categoryName = parsed.memory.category;
+        console.log("📁 AI assigned category:", categoryName);
+        categoryId = await FirebaseService.getOrCreateCategory(categoryName);
+        console.log("✅ Category created/found with ID:", categoryId);
+      } else {
+        console.log("⏭️ No category assigned by AI - skipping category creation");
+      }
 
-      // Step 3: Get or create the category in Firestore
-      const categoryId = await FirebaseService.getOrCreateCategory(categoryDetection.categoryName);
-      console.log("📁 Category ID:", categoryId);
+      // Step 3: Save memory if memory content exists AND category was assigned
+      if (parsed.memory?.content && categoryId) {
+        console.log("💾 Saving memory to category:", categoryId);
+        console.log("   - Title:", parsed.memory.title);
+        console.log("   - Content:", parsed.memory.content);
+        
+        const memoryDocId = await FirebaseService.saveMemoryToCategory(categoryId, {
+          title: parsed.memory.title,
+          content: parsed.memory.content,
+        });
+        console.log("✅ Memory saved with ID:", memoryDocId);
+      } else {
+        if (!parsed.memory?.content) {
+          console.log("⏭️ Skipping memory save - no memory content");
+        } else {
+          console.log("⏭️ Skipping memory save - no category assigned by AI");
+        }
+      }
 
-      // Step 4: Save memory fact to nested structure
-      const memoryDocId = await FirebaseService.saveMemoryToCategory(
-        categoryId,
-        parsed.memory.fact,
-        categoryDetection.subcategory
-      );
-      console.log("🧠 Saved memory fact:", memoryDocId);
+      // Step 4: Save reminder if reminder and datetime exist
+      // Use categoryId if available, otherwise create a default category
+      if (parsed.reminder && parsed.datetime) {
+        let reminderCategoryId = categoryId;
+        if (!reminderCategoryId) {
+          // Fallback: use rule-based detection for reminder category
+          const categoryDetection = detectCategory(text, undefined);
+          const fallbackCategory = categoryDetection.categoryName || "General";
+          console.log("📁 Creating fallback category for reminder:", fallbackCategory);
+          reminderCategoryId = await FirebaseService.getOrCreateCategory(fallbackCategory);
+        }
+        
+        // Parse datetime string to local Date, then convert to Firestore Timestamp
+        console.log("📅 Parsing datetime:", parsed.datetime);
+        const localDate = parseLocalDateTime(parsed.datetime);
+        const firestoreTimestamp = Timestamp.fromDate(localDate);
+        console.log("📅 Converted to local Date:", localDate);
+        console.log("📅 Firestore Timestamp:", firestoreTimestamp);
+        
+        console.log("📌 Saving reminder to category:", reminderCategoryId);
+        const reminderDocId = await FirebaseService.saveReminderToCategory(reminderCategoryId, {
+          reminder: parsed.reminder,
+          datetime: firestoreTimestamp,
+          tags: parsed.tags,
+        });
+        console.log("✅ Reminder saved with ID:", reminderDocId);
+      } else {
+        console.log("⏭️ Skipping reminder save - no reminder or datetime");
+      }
 
-      // Step 5: Save reminder to nested structure
-      const reminderDocId = await FirebaseService.saveReminderToCategory(categoryId, {
-        reminder: parsed.reminder,
-        datetime: parsed.datetime,
-        tags: parsed.tags,
-      });
-      console.log("📌 Saved reminder:", reminderDocId);
-
-      // Step 6: Navigate back after all saves succeed
-      navigation.goBack();
+      // Step 6: Navigate to Memories screen to show the new memory
+      navigation.navigate('Memories' as never);
     } catch (error) {
       console.error("❌ Error creating reminder:", error);
     } finally {

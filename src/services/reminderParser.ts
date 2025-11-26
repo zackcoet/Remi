@@ -4,11 +4,12 @@
  */
 
 export type ParsedReminder = {
-  reminder: string;
-  datetime: string;
+  reminder: string | null;
+  datetime: string | null;
   memory: {
-    category: string;
-    fact: string;
+    category: string | null; // e.g., "Girlfriend", "Mom", "Work" - ONLY if AI explicitly assigns
+    title: string | null; // e.g., "Girlfriend Preferences", "Birthday", etc.
+    content: string | null; // natural-language fact, e.g., "Girlfriend's favorite wine is Pinot Grigio."
   };
   tags: string[];
 };
@@ -42,11 +43,44 @@ export async function parseReminderText(input: string): Promise<ParsedReminder> 
         input: [
           {
             role: "system",
-            content: "You are Remi, a memory and reminder assistant. Given a user input, you MUST respond with ONLY valid JSON, no extra text, matching a specific schema."
+            content: "You are Remi AI. Extract structured meaning from the user's text. Return ONLY valid JSON with no explanation."
           },
           {
             role: "user",
-            content: `User input: "${input}". Return ONLY valid JSON in this exact shape:\n{\n  "reminder": string,\n  "datetime": string,\n  "memory": {\n    "category": string,\n    "fact": string\n  },\n  "tags": string[]\n}\nDo not include any explanation, markdown, or extra fields. Only the JSON object.`
+            content: `User input: "${input}"
+
+Return ONLY valid JSON with no explanation.
+
+Required fields:
+- "reminder": If the message includes an instruction to do something at a time (string or null).
+- "datetime": Local date and time in format "YYYY-MM-DD HH:mm" (e.g., "2025-11-27 11:00") if a time is mentioned (string or null).
+  IMPORTANT: Use LOCAL time, NOT UTC. Do NOT include timezone suffix (no "Z" or "+00:00").
+
+MEMORY DETECTION:
+If the message contains a personal memory to store, return a SINGLE memory block:
+{
+  "category": "Girlfriend" (or "Mom", "Dad", "Work", etc. - ONLY if a category can be determined, otherwise null),
+  "title": "Girlfriend Preferences" (or "Birthday", "Habits", etc. - clean readable title),
+  "content": "Girlfriend's favorite wine is Pinot Grigio." (natural-language fact, must be clean and readable)
+}
+
+IMPORTANT:
+- Return ONLY ONE memory block, not multiple
+- category should be the person name (Girlfriend, Mom, Dad) or topic (Work, Health) if clear
+- title should be descriptive (e.g., "Girlfriend Preferences", not just "Preferences")
+- content should be a complete, natural sentence
+
+Output MUST be pure JSON in this exact shape:
+{
+  "reminder": string | null,
+  "datetime": string | null (format: "YYYY-MM-DD HH:mm" in LOCAL time, e.g., "2025-11-27 11:00"),
+  "memory": {
+    "category": string | null,
+    "title": string | null,
+    "content": string | null
+  },
+  "tags": string[]
+}`
           }
         ]
       }),
@@ -88,14 +122,16 @@ export async function parseReminderText(input: string): Promise<ParsedReminder> 
     }
 
     // Validate the parsed data structure
-    if (!parsed.reminder || !parsed.datetime || !parsed.memory || !parsed.tags) {
+    if (!parsed.memory || !parsed.tags) {
       throw new Error("Invalid response structure: missing required fields");
     }
 
-    if (!parsed.memory.category || !parsed.memory.fact) {
-      throw new Error("Invalid memory structure: missing category or fact");
+    // Ensure memory object exists with correct structure
+    if (!parsed.memory.category && !parsed.memory.title && !parsed.memory.content) {
+      parsed.memory = { category: null, title: null, content: null };
     }
 
+    // reminder, datetime, and memory fields can be null
     return parsed;
   } catch (error) {
     console.error("Error parsing reminder text:", error);
