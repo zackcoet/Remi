@@ -1,66 +1,137 @@
 import React, { useState, useEffect } from "react";
-import { SafeAreaView, Text, View, TouchableOpacity, StyleSheet, ScrollView } from "react-native";
+import { Text, View, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
+import { collection, getDocs } from "firebase/firestore";
+import { db } from "../config/firebaseConfig";
 import { Colors, Spacing, BorderRadius, Typography } from "../constants/colors";
 import { useApp } from "../context/AppContext";
 
-const defaultCategories = [
-  { name: "Work", color: "#4C6FFF" },
-  { name: "Personal", color: "#9B51E0" },
-  { name: "Health", color: "#27AE60" },
-  { name: "Ideas", color: "#F2994A" },
-  { name: "Travel", color: "#EB5757" },
+type MemoryCategory = {
+  id: string;
+  name: string;
+  color: string;
+  memoryCount: number;
+};
+
+// Color palette for categories without colors
+const categoryColorPalette = [
+  "#4C6FFF", // Blue
+  "#9B51E0", // Purple
+  "#27AE60", // Green
+  "#F2994A", // Orange
+  "#EB5757", // Red
+  "#2F80ED", // Light Blue
+  "#9B59B6", // Light Purple
+  "#1ABC9C", // Teal
 ];
+
+/**
+ * Generate a deterministic color for a category name
+ */
+function generateColorForCategory(name: string): string {
+  // Simple hash function to get consistent color for same name
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const index = Math.abs(hash) % categoryColorPalette.length;
+  return categoryColorPalette[index];
+}
 
 export default function MemoriesScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const { notes, refreshNotes } = useApp();
-  const [categories, setCategories] = useState(defaultCategories);
+  const [categories, setCategories] = useState<MemoryCategory[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadCategoriesFromFirestore = async () => {
+    try {
+      setLoading(true);
+      
+      // 1. Get all categories from Firestore
+      const categoriesRef = collection(db, 'categories');
+      const categoriesSnapshot = await getDocs(categoriesRef);
+      
+      const loadedCategories: MemoryCategory[] = [];
+      
+      // 2. For each category, get its memory count
+      for (const categoryDoc of categoriesSnapshot.docs) {
+        const categoryId = categoryDoc.id;
+        const categoryData = categoryDoc.data();
+        const name = categoryData.name || 'Unknown';
+        
+        // Resolve color - use existing or generate deterministically
+        let color = categoryData.color;
+        if (!color) {
+          color = generateColorForCategory(name);
+        }
+        
+        // 3. Get memory count from subcollection
+        const memoriesRef = collection(db, 'categories', categoryId, 'memories');
+        const memoriesSnapshot = await getDocs(memoriesRef);
+        const memoryCount = memoriesSnapshot.size;
+        
+        // 4. Build MemoryCategory object
+        loadedCategories.push({
+          id: categoryId,
+          name: name,
+          color: color,
+          memoryCount: memoryCount,
+        });
+      }
+      
+      setCategories(loadedCategories);
+    } catch (error) {
+      console.error("Error loading categories:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    // Listen for new category from CreateCategoryScreen and refresh notes
+    // When screen appears, always reload the categories from Firestore
     const unsubscribe = navigation.addListener('focus', () => {
-      if (route.params?.newCategory) {
-        const newCategory = route.params.newCategory as { name: string; color: string };
-        
-        // Check if category name already exists and add it
-        setCategories(prevCategories => {
-          if (!prevCategories.some(cat => cat.name.toLowerCase() === newCategory.name.toLowerCase())) {
-            return [...prevCategories, newCategory];
-          }
-          return prevCategories;
-        });
-        
+      loadCategoriesFromFirestore();
+      
+      // Still handle newCategory param if needed, but reload from Firestore
+      if ((route.params as any)?.newCategory) {
         // Clear the param
-        navigation.setParams({ newCategory: undefined } as never);
+        (navigation as any).setParams({ newCategory: undefined });
       }
+      
       refreshNotes();
     });
+    
+    // Load on initial mount
+    loadCategoriesFromFirestore();
+    
     return unsubscribe;
   }, [navigation, route.params, refreshNotes]);
 
-  const handleCategoryPress = (category: { name: string; color: string }) => {
-    navigation.navigate('CategoryNotes' as never, { category } as never);
+  const handleCategoryPress = (category: MemoryCategory) => {
+    (navigation as any).navigate('CategoryNotes', { category });
   };
 
   const handleAddCategory = () => {
     navigation.navigate('CreateCategory' as never);
   };
 
-  // Get note count for a category
+  // Get note count for a category (now uses memoryCount from Firestore)
   const getNoteCount = (categoryName: string): number => {
-    return notes.filter(note => note.category === categoryName).length;
+    const cat = categories.find(c => c.name === categoryName);
+    return cat?.memoryCount ?? 0;
   };
 
-  const renderCategoryCard = (category: { name: string; color: string }, index: number) => {
+  const renderCategoryCard = (category: MemoryCategory, index: number) => {
     const noteCount = getNoteCount(category.name);
     const backgroundColor = category.color + '15'; // 15% opacity
 
     return (
       <View
-        key={category.name}
+        key={category.id}
         style={[styles.categoryCard, { backgroundColor, borderLeftColor: category.color }]}
       >
         <TouchableOpacity
@@ -98,7 +169,12 @@ export default function MemoriesScreen() {
 
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         <View style={styles.content}>
-          {categories.length === 0 ? (
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={Colors.primary} />
+              <Text style={styles.loadingText}>Loading categories...</Text>
+            </View>
+          ) : categories.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="folder-outline" size={64} color={Colors.textLight} />
               <Text style={styles.emptyTitle}>No Categories Yet</Text>
@@ -211,6 +287,17 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: Spacing.xl,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: Spacing.xxl * 2,
+  },
+  loadingText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginTop: Spacing.md,
   },
 });
 

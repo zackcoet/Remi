@@ -1,49 +1,87 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { SafeAreaView, Text, View, TouchableOpacity, StyleSheet, ScrollView, Modal, Alert } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { Text, View, TouchableOpacity, StyleSheet, ScrollView, Modal, ActivityIndicator } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import AddCategoryModal from "../components/AddCategoryModal";
-import ReminderCard from "../components/ReminderCard";
 import { useApp } from "../context/AppContext";
 import { Colors, Spacing, BorderRadius, Typography } from "../constants/colors";
-import { Category, Reminder } from "../types";
+import { fetchAllCategoryReminders, type ReminderListItem } from "../services/reminderStorage";
+
+type ReminderCategoryGroup = {
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string;
+  reminders: ReminderListItem[];
+};
 
 export default function RemindersScreen() {
   const navigation = useNavigation();
-  const { addCategory, categories, reminders, toggleReminderComplete, deleteReminder } = useApp();
+  const { addCategory } = useApp();
+  const [reminders, setReminders] = useState<ReminderListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showActionModal, setShowActionModal] = useState(false);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
-  const [currentTime, setCurrentTime] = useState(new Date());
 
-  // Update current time every second to check for reminders that should disappear
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000); // Update every second
+  // Group reminders by category
+  const groupedReminders = useMemo<ReminderCategoryGroup[]>(() => {
+    const map = new Map<string, ReminderCategoryGroup>();
 
-    return () => clearInterval(interval);
+    for (const r of reminders) {
+      const key = r.categoryId;
+      const existing = map.get(key);
+      const color = r.categoryColor ?? Colors.primary;
+
+      if (!existing) {
+        map.set(key, {
+          categoryId: r.categoryId,
+          categoryName: r.categoryName,
+          categoryColor: color,
+          reminders: [r],
+        });
+      } else {
+        existing.reminders.push(r);
+      }
+    }
+
+    return Array.from(map.values());
+  }, [reminders]);
+
+  // Load reminders function
+  const loadReminders = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await fetchAllCategoryReminders();
+      setReminders(data);
+    } catch (err) {
+      console.log("Error loading reminders:", err);
+      setError("Failed to load reminders");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  // Filter out completed reminders that were completed more than 2 minutes ago
-  const visibleReminders = useMemo(() => {
-    const twoMinutesAgo = new Date(currentTime.getTime() - 2 * 60 * 1000);
-    
-    return reminders.filter(reminder => {
-      // Show all pending reminders
-      if (reminder.status === 'pending') {
-        return true;
-      }
-      
-      // For completed reminders, only show if completed less than 2 minutes ago
-      if (reminder.status === 'done' && reminder.completedAt) {
-        return reminder.completedAt > twoMinutesAgo;
-      }
-      
-      // If no completedAt date, show it (shouldn't happen, but just in case)
-      return true;
-    });
-  }, [reminders, currentTime]);
+  // Run once on mount
+  useEffect(() => {
+    loadReminders();
+  }, [loadReminders]);
+
+  // Run every time screen regains focus (after Create Reminder → goBack)
+  useFocusEffect(
+    useCallback(() => {
+      loadReminders();
+    }, [loadReminders])
+  );
+
+  const toggleCategory = (categoryId: string) => {
+    setExpandedCategories(prev => ({
+      ...prev,
+      [categoryId]: !prev[categoryId],
+    }));
+  };
 
   const handleAddCategory = async (name: string, color: string) => {
     try {
@@ -61,94 +99,17 @@ export default function RemindersScreen() {
 
   const handleAddReminderPress = () => {
     setShowActionModal(false);
-    navigation.navigate('SetReminder' as never);
+    navigation.navigate('NewReminder' as never);
   };
 
-  const toggleCategory = (categoryId: string) => {
-    setExpandedCategories(prev => ({
-      ...prev,
-      [categoryId]: !prev[categoryId]
-    }));
-  };
-
-  // Get reminders for a specific category (using filtered reminders)
-  const getRemindersByCategory = (categoryId: string): Reminder[] => {
-    return visibleReminders.filter(reminder => reminder.categoryId === categoryId);
-  };
-
-  const renderCategoryCard = (category: Category) => {
-    const isExpanded = expandedCategories[category.id] || false;
-    const categoryReminders = getRemindersByCategory(category.id);
-    const pendingReminders = categoryReminders.filter(r => r.status === 'pending');
-    const completedReminders = categoryReminders.filter(r => r.status === 'done');
-
-    return (
-      <View
-        key={category.id}
-        style={[styles.categoryCard, { backgroundColor: category.color + '15', borderLeftColor: category.color }]}
-      >
-        <TouchableOpacity
-          style={styles.categoryHeader}
-          onPress={() => toggleCategory(category.id)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.categoryCardContent}>
-            <View style={[styles.categoryColorDot, { backgroundColor: category.color }]} />
-            <View style={styles.categoryHeaderText}>
-              <Text style={styles.categoryName}>{category.name}</Text>
-              <Text style={styles.categoryCount}>
-                {categoryReminders.length} {categoryReminders.length === 1 ? 'reminder' : 'reminders'}
-              </Text>
-            </View>
-          </View>
-          <Ionicons 
-            name={isExpanded ? "chevron-up" : "chevron-down"} 
-            size={20} 
-            color={Colors.textSecondary} 
-          />
-        </TouchableOpacity>
-
-        {isExpanded && (
-          <View style={styles.dropdownContent}>
-            {categoryReminders.length === 0 ? (
-              <View style={styles.emptyCategoryState}>
-                <Ionicons name="checkmark-circle-outline" size={32} color={Colors.textLight} />
-                <Text style={styles.emptyCategoryText}>No reminders in this category</Text>
-              </View>
-            ) : (
-              <>
-                {pendingReminders.length > 0 && (
-                  <View style={styles.reminderSection}>
-                    <Text style={styles.sectionTitle}>Pending</Text>
-                    {pendingReminders.map((reminder) => (
-                      <ReminderCard
-                        key={reminder.id}
-                        reminder={reminder}
-                        onToggleComplete={toggleReminderComplete}
-                        onDelete={deleteReminder}
-                      />
-                    ))}
-                  </View>
-                )}
-                {completedReminders.length > 0 && (
-                  <View style={styles.reminderSection}>
-                    <Text style={styles.sectionTitle}>Completed</Text>
-                    {completedReminders.map((reminder) => (
-                      <ReminderCard
-                        key={reminder.id}
-                        reminder={reminder}
-                        onToggleComplete={toggleReminderComplete}
-                        onDelete={deleteReminder}
-                      />
-                    ))}
-                  </View>
-                )}
-              </>
-            )}
-          </View>
-        )}
-      </View>
-    );
+  const formatDateTime = (datetime: string | null): string => {
+    if (!datetime) return '';
+    try {
+      const date = new Date(datetime);
+      return date.toLocaleString();
+    } catch {
+      return datetime;
+    }
   };
 
   return (
@@ -164,23 +125,88 @@ export default function RemindersScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        <View style={styles.content}>
-          {categories.length === 0 ? (
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.loadingText}>Loading reminders...</Text>
+        </View>
+      ) : error ? (
+        <View style={styles.errorContainer}>
+          <Ionicons name="alert-circle-outline" size={48} color={Colors.error} />
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      ) : reminders.length === 0 ? (
             <View style={styles.emptyState}>
-              <Ionicons name="folder-outline" size={64} color={Colors.textLight} />
-              <Text style={styles.emptyTitle}>No Categories Yet</Text>
+          <Ionicons name="checkmark-circle-outline" size={64} color={Colors.textLight} />
+          <Text style={styles.emptyTitle}>No Reminders Yet</Text>
               <Text style={styles.emptySubtitle}>
-                Tap the + button to create your first category
+            Tap the + button to create your first reminder
               </Text>
             </View>
           ) : (
-            <View style={styles.categoriesList}>
-              {categories.map(renderCategoryCard)}
-            </View>
-          )}
-        </View>
-      </ScrollView>
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {groupedReminders.map(group => {
+            const isExpanded = expandedCategories[group.categoryId] ?? true;
+            const reminderCount = group.reminders.length;
+            const cardBackground = group.categoryColor + "15";
+
+            return (
+              <View
+                key={group.categoryId}
+                style={[
+                  styles.categoryCard,
+                  { backgroundColor: cardBackground, borderLeftColor: group.categoryColor },
+                ]}
+              >
+                <TouchableOpacity
+                  style={styles.categoryHeader}
+                  onPress={() => toggleCategory(group.categoryId)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.categoryCardContent}>
+                    <View
+                      style={[
+                        styles.categoryColorDot,
+                        { backgroundColor: group.categoryColor },
+                      ]}
+                    />
+                    <View style={styles.categoryHeaderText}>
+                      <Text style={styles.categoryName}>{group.categoryName}</Text>
+                      <Text style={styles.categoryCount}>
+                        {reminderCount} {reminderCount === 1 ? "reminder" : "reminders"}
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons
+                    name={isExpanded ? "chevron-up" : "chevron-down"}
+                    size={20}
+                    color={Colors.textSecondary}
+                  />
+                </TouchableOpacity>
+
+                {isExpanded && (
+                  <View style={styles.dropdownContent}>
+                    {group.reminders.map(item => (
+                      <View key={item.id} style={styles.reminderItem}>
+                        <Text style={styles.reminderText}>{item.reminder}</Text>
+                        {item.datetime ? (
+                          <Text style={styles.datetimeText}>
+                            {formatDateTime(item.datetime)}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </ScrollView>
+      )}
 
       <Modal
         visible={showActionModal}
@@ -252,8 +278,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: Spacing.xl,
   },
-  categoriesList: {
-    gap: Spacing.md,
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: Spacing.xxl,
+  },
+  loadingText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginTop: Spacing.md,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: Spacing.xxl,
+    paddingHorizontal: Spacing.xl,
+  },
+  errorText: {
+    ...Typography.body,
+    color: Colors.error,
+    marginTop: Spacing.md,
+    textAlign: 'center',
+  },
+  listContent: {
+    paddingHorizontal: 24,
+    paddingBottom: Spacing.xl,
   },
   categoryCard: {
     backgroundColor: Colors.white,
@@ -281,14 +332,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
   },
-  categoryHeaderText: {
-    flex: 1,
-    marginLeft: Spacing.sm,
-  },
   categoryColorDot: {
     width: 16,
     height: 16,
     borderRadius: 8,
+  },
+  categoryHeaderText: {
+    flex: 1,
+    marginLeft: Spacing.sm,
   },
   categoryName: {
     ...Typography.h3,
@@ -299,6 +350,36 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.textSecondary,
     marginTop: 2,
+  },
+  dropdownContent: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
+    paddingTop: Spacing.xs,
+  },
+  reminderItem: {
+    backgroundColor: Colors.white,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+    shadowColor: Colors.shadow,
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  reminderText: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontWeight: '500',
+    marginBottom: Spacing.xs,
+  },
+  datetimeText: {
+    ...Typography.caption,
+    color: Colors.textLight,
+    fontSize: 12,
   },
   emptyState: {
     flex: 1,
@@ -318,34 +399,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: Spacing.xl,
-  },
-  dropdownContent: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
-    paddingTop: Spacing.xs,
-  },
-  reminderSection: {
-    marginBottom: Spacing.md,
-  },
-  sectionTitle: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-    marginBottom: Spacing.sm,
-    marginTop: Spacing.xs,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  emptyCategoryState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.xl,
-  },
-  emptyCategoryText: {
-    ...Typography.body,
-    color: Colors.textLight,
-    marginTop: Spacing.sm,
-    textAlign: 'center',
   },
   modalOverlay: {
     flex: 1,

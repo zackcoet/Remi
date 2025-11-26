@@ -10,6 +10,7 @@ import RemindersScreen from '../screens/RemindersScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import CaptureScreen from '../screens/CaptureScreen';
 import SetReminderScreen from '../screens/SetReminderScreen';
+import NewReminderScreen from '../screens/NewReminderScreen';
 import CategoryNotesScreen from '../screens/CategoryNotesScreen';
 import EditMemoryScreen from '../screens/EditMemoryScreen';
 import CreateCategoryScreen from '../screens/CreateCategoryScreen';
@@ -138,6 +139,14 @@ const AppNavigator = () => {
           component={SetReminderScreen} 
           options={{ 
             title: 'Set New Reminder',
+          }}
+        />
+        <Stack.Screen 
+          name="NewReminder" 
+          component={NewReminderScreen} 
+          options={{ 
+            title: 'New Reminder',
+            headerShown: false,
           }}
         />
         <Stack.Screen 

@@ -137,7 +137,7 @@ const HomeScreen = () => {
           {/* Set New Reminder Pill Button */}
           <TouchableOpacity
             style={styles.reminderButton}
-            onPress={handleCapturePress}
+            onPress={() => navigation.navigate('NewReminder' as never)}
             activeOpacity={0.8}
           >
             <Text style={styles.reminderText}>Set New Reminder</Text>

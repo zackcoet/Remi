@@ -13,6 +13,7 @@ import AuthScreen from './src/screens/AuthScreen';
 import { auth } from './src/config/firebaseConfig';
 import { Colors } from './src/constants/colors';
 import { NotificationService } from './src/services/notificationService';
+import { testOpenAiConnection } from './src/services/openAiService';
 
 export default function App() {
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
@@ -47,6 +48,16 @@ export default function App() {
         // You can navigate to reminders screen here if needed
       }
     );
+
+    // Test OpenAI connection on startup
+    const runTest = async () => {
+      try {
+        await testOpenAiConnection();
+      } catch (error) {
+        console.error("❌ OpenAI connection test failed:", error);
+      }
+    };
+    runTest();
 
     return () => {
       unsubscribe();

@@ -1,6 +1,7 @@
-import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, where } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebaseConfig';
 import { Category, Reminder } from '../types';
+import type { ParsedReminder } from './reminderParser';
 
 export class FirebaseService {
   // Categories
@@ -140,6 +141,106 @@ export class FirebaseService {
     } catch (error) {
       console.error('Error deleting reminder:', error);
       throw new Error('Failed to delete reminder');
+    }
+  }
+
+  // Category-based nested structure functions
+  /**
+   * Get or create a category by name
+   * @param categoryName - The name of the category
+   * @returns The category document ID
+   */
+  static async getOrCreateCategory(categoryName: string): Promise<string> {
+    try {
+      // Check if category exists
+      const categoriesRef = collection(db, 'categories');
+      const q = query(categoriesRef, where('name', '==', categoryName));
+      const querySnapshot = await getDocs(q);
+
+      if (!querySnapshot.empty) {
+        // Category exists, return its ID
+        const existingCategory = querySnapshot.docs[0];
+        console.log('Category already exists:', existingCategory.id);
+        return existingCategory.id;
+      }
+
+      // Category doesn't exist, create it
+      const categoryData = {
+        name: categoryName,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      const docRef = await addDoc(categoriesRef, categoryData);
+      console.log('Created new category:', docRef.id, categoryName);
+      return docRef.id;
+    } catch (error) {
+      console.error('Error getting or creating category:', error);
+      throw new Error('Failed to get or create category');
+    }
+  }
+
+  /**
+   * Save a memory fact to a category's nested memories collection
+   * @param categoryId - The category document ID
+   * @param fact - The memory fact text
+   * @param subcategory - Optional subcategory
+   * @returns The memory document ID
+   */
+  static async saveMemoryToCategory(
+    categoryId: string,
+    fact: string,
+    subcategory?: string
+  ): Promise<string> {
+    try {
+      const memoryData = {
+        fact,
+        subcategory: subcategory || 'general',
+        createdAt: serverTimestamp(),
+      };
+
+      const memoriesRef = collection(db, 'categories', categoryId, 'memories');
+      const docRef = await addDoc(memoriesRef, memoryData);
+      console.log('Saved memory to category:', categoryId, docRef.id);
+      return docRef.id;
+    } catch (error) {
+      console.error('Error saving memory to category:', error);
+      throw new Error('Failed to save memory to category');
+    }
+  }
+
+  /**
+   * Save a reminder to a category's nested reminders collection
+   * @param categoryId - The category document ID
+   * @param reminderData - The reminder data from parsed result
+   * @returns The reminder document ID
+   */
+  static async saveReminderToCategory(
+    categoryId: string,
+    reminderData: {
+      reminder: string;
+      datetime: string;
+      tags: string[];
+    }
+  ): Promise<string> {
+    try {
+      const remindersRef = collection(db, 'categories', categoryId, 'reminders');
+
+      const reminderDoc = {
+        reminder: reminderData.reminder,
+        datetime: reminderData.datetime ?? null,
+        tags: reminderData.tags ?? [],
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      const docRef = await addDoc(remindersRef, reminderDoc);
+      console.log('Saved reminder to category:', categoryId, docRef.id);
+      return docRef.id;
+    } catch (error) {
+      console.error('Error saving reminder to category:', error);
+      throw new Error('Failed to save reminder to category');
     }
   }
 }

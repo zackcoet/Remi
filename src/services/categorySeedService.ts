@@ -3,10 +3,8 @@ import { Category } from '../types';
 
 const PRESET_CATEGORIES = [
   { name: "Work", color: "#3B82F6" },
-  { name: "Personal", color: "#8B5CF6" },
-  { name: "Health", color: "#10B981" },
-  { name: "Ideas", color: "#F59E0B" },
-  { name: "Shopping", color: "#EF4444" }
+  { name: "Family", color: "#10B981" },
+  { name: "Grocery", color: "#F59E0B" }
 ];
 
 export class CategorySeedService {
