@@ -68,14 +68,8 @@ export class NotificationService {
    * Check if notifications are enabled in settings
    */
   static async areNotificationsEnabled(): Promise<boolean> {
-    try {
-      const { SettingsService } = await import('./settingsService');
-      const settings = await SettingsService.loadSettings();
-      return settings.notifications.enabled;
-    } catch (error) {
-      console.error('Error checking notification settings:', error);
-      return true; // Default to enabled if we can't check
-    }
+    // Notifications are always enabled (no settings service dependency)
+    return true;
   }
 
   /**

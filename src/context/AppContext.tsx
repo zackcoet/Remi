@@ -136,36 +136,6 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
   // Load initial data
   useEffect(() => {
     loadInitialData();
-    
-    // Request notification permissions and schedule reminders if enabled
-    const setupNotifications = async () => {
-      try {
-        const { SettingsService } = await import('../services/settingsService');
-        const settings = await SettingsService.loadSettings();
-        
-        if (settings.notifications.enabled) {
-          // Request notification permissions on app start
-          await NotificationService.requestPermissions();
-          
-          // Schedule notifications for all pending reminders
-          const reminders = await StorageService.loadReminders();
-          const pendingReminders = reminders.filter(r => r.status === 'pending');
-          
-          for (const reminder of pendingReminders) {
-            try {
-              await NotificationService.scheduleReminderNotification(reminder);
-            } catch (error) {
-              console.error(`Error scheduling notification for reminder ${reminder.id}:`, error);
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Error setting up notifications:', error);
-      }
-    };
-    
-    // Schedule notifications after a short delay to ensure permissions are granted
-    setTimeout(setupNotifications, 1000);
   }, []);
 
   const loadInitialData = async () => {

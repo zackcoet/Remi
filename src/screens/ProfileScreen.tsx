@@ -1,13 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
   ScrollView,
   Alert,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,148 +17,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import SettingsDropdown from '../components/SettingsDropdown';
-import { SettingsService, UserSettings } from '../services/settingsService';
 import { NotificationService } from '../services/notificationService';
 import { StorageService } from '../services/storageService';
 
 const ProfileScreen = () => {
   const navigation = useNavigation();
-  const [settings, setSettings] = useState<UserSettings | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [editedPersonalInfo, setEditedPersonalInfo] = useState<UserSettings['personalInfo'] | null>(null);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
-  const loadSettings = async () => {
-    try {
-      const userSettings = await SettingsService.loadSettings();
-      setSettings(userSettings);
-      setEditedPersonalInfo(userSettings.personalInfo);
-      setHasUnsavedChanges(false);
-    } catch (error) {
-      console.error('Error loading settings:', error);
-      Alert.alert('Error', 'Failed to load settings');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handlePersonalInfoChange = (field: keyof UserSettings['personalInfo'], value: string) => {
-    if (!settings || !editedPersonalInfo) return;
-    
-    // Update the edited personal info
-    const updatedPersonalInfo = { ...editedPersonalInfo, [field]: value };
-    setEditedPersonalInfo(updatedPersonalInfo);
-    
-    // Check if there are unsaved changes
-    const hasChanges = JSON.stringify(updatedPersonalInfo) !== JSON.stringify(settings.personalInfo);
-    setHasUnsavedChanges(hasChanges);
-  };
-
-  const handleSavePersonalInfo = async () => {
-    if (!settings || !editedPersonalInfo || !hasUnsavedChanges) return;
-    
-    setIsSaving(true);
-    
-    try {
-      // Save to local storage
-      await SettingsService.updatePersonalInfo(editedPersonalInfo);
-      
-      // Save to Firebase
-      const user = auth.currentUser;
-      if (user) {
-        const userDocRef = doc(db, 'users', user.uid);
-        await updateDoc(userDocRef, {
-          firstName: editedPersonalInfo.firstName,
-          lastName: editedPersonalInfo.lastName,
-          phoneNumber: editedPersonalInfo.phoneNumber,
-          email: editedPersonalInfo.email,
-          updatedAt: new Date(),
-        });
-        console.log('Personal info saved to Firebase');
-      } else {
-        console.warn('No authenticated user found, saving to local storage only');
-      }
-      
-      // Update local state
-      setSettings({
-        ...settings,
-        personalInfo: editedPersonalInfo
-      });
-      setHasUnsavedChanges(false);
-      Alert.alert('Success', 'Personal information saved successfully');
-    } catch (error) {
-      console.error('Error saving personal info:', error);
-      Alert.alert('Error', 'Failed to save personal information. Please try again.');
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handlePrivacyChange = async (field: keyof UserSettings['privacy'], value: boolean) => {
-    if (!settings) return;
-    
-    try {
-      await SettingsService.updatePrivacySettings({ [field]: value });
-      setSettings({
-        ...settings,
-        privacy: { ...settings.privacy, [field]: value }
-      });
-    } catch (error) {
-      console.error('Error updating privacy settings:', error);
-    }
-  };
-
-  const handleNotificationChange = async (field: keyof UserSettings['notifications'], value: boolean) => {
-    if (!settings) return;
-    
-    try {
-      await SettingsService.updateNotificationSettings({ [field]: value });
-      setSettings({
-        ...settings,
-        notifications: { ...settings.notifications, [field]: value }
-      });
-
-      // If notifications are being disabled, cancel all scheduled notifications
-      if (field === 'enabled' && !value) {
-        await NotificationService.cancelAllNotifications();
-        Alert.alert('Notifications Disabled', 'All reminder notifications have been canceled.');
-      } 
-      // If notifications are being enabled, request permissions and reschedule
-      else if (field === 'enabled' && value) {
-        const hasPermission = await NotificationService.requestPermissions();
-        if (hasPermission) {
-          // Reschedule all pending reminders
-          const reminders = await StorageService.loadReminders();
-          const pendingReminders = reminders.filter(r => r.status === 'pending');
-          
-          for (const reminder of pendingReminders) {
-            try {
-              await NotificationService.scheduleReminderNotification(reminder);
-            } catch (error) {
-              console.error(`Error rescheduling notification for reminder ${reminder.id}:`, error);
-            }
-          }
-          Alert.alert('Notifications Enabled', 'Reminder notifications have been enabled.');
-        } else {
-          // If permission denied, revert the toggle
-          await SettingsService.updateNotificationSettings({ enabled: false });
-          setSettings({
-            ...settings,
-            notifications: { ...settings.notifications, enabled: false }
-          });
-          Alert.alert('Permission Denied', 'Notification permissions are required to enable notifications.');
-        }
-      }
-    } catch (error) {
-      console.error('Error updating notification settings:', error);
-      Alert.alert('Error', 'Failed to update notification settings');
-    }
-  };
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleDeleteProfile = () => {
     Alert.alert(
@@ -293,36 +155,12 @@ const ProfileScreen = () => {
     );
   };
 
-  const renderToggle = (value: boolean, onValueChange: (value: boolean) => void) => (
-    <TouchableOpacity
-      style={[styles.toggle, value && styles.toggleActive]}
-      onPress={() => onValueChange(!value)}
-    >
-      <View style={[styles.toggleThumb, value && styles.toggleThumbActive]} />
-    </TouchableOpacity>
-  );
 
-  const renderInput = (
-    value: string,
-    placeholder: string,
-    onChangeText: (text: string) => void,
-    keyboardType: 'default' | 'email-address' | 'phone-pad' = 'default'
-  ) => (
-    <TextInput
-      style={styles.input}
-      value={value}
-      placeholder={placeholder}
-      placeholderTextColor={Colors.textLight}
-      onChangeText={onChangeText}
-      keyboardType={keyboardType}
-    />
-  );
-
-  if (isLoading || !settings) {
+  if (isLoading) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading settings...</Text>
+          <Text style={styles.loadingText}>Loading...</Text>
         </View>
       </SafeAreaView>
     );
@@ -338,72 +176,11 @@ const ProfileScreen = () => {
               <Ionicons name="person" size={32} color={Colors.primary} />
             </View>
           </View>
-          <Text style={styles.title}>Profile & Settings</Text>
+          <Text style={styles.title}>Profile</Text>
         </View>
 
         {/* Settings Sections */}
         <View style={styles.settingsContainer}>
-          {/* Personal Information */}
-          <SettingsDropdown title="Personal Information" icon="person-outline">
-            <View style={styles.sectionContent}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>First Name</Text>
-                {renderInput(
-                  editedPersonalInfo?.firstName || settings.personalInfo.firstName,
-                  'Enter your first name',
-                  (text) => handlePersonalInfoChange('firstName', text)
-                )}
-              </View>
-              
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Last Name</Text>
-                {renderInput(
-                  editedPersonalInfo?.lastName || settings.personalInfo.lastName,
-                  'Enter your last name',
-                  (text) => handlePersonalInfoChange('lastName', text)
-                )}
-              </View>
-              
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Phone Number</Text>
-                {renderInput(
-                  editedPersonalInfo?.phoneNumber || settings.personalInfo.phoneNumber,
-                  'Enter your phone number',
-                  (text) => handlePersonalInfoChange('phoneNumber', text),
-                  'phone-pad'
-                )}
-              </View>
-              
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Email</Text>
-                {renderInput(
-                  editedPersonalInfo?.email || settings.personalInfo.email,
-                  'Enter your email',
-                  (text) => handlePersonalInfoChange('email', text),
-                  'email-address'
-                )}
-              </View>
-              
-              {hasUnsavedChanges && (
-                <TouchableOpacity
-                  style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
-                  onPress={handleSavePersonalInfo}
-                  activeOpacity={0.8}
-                  disabled={isSaving}
-                >
-                  {isSaving ? (
-                    <ActivityIndicator size="small" color={Colors.white} />
-                  ) : (
-                    <Ionicons name="checkmark-circle" size={20} color={Colors.white} />
-                  )}
-                  <Text style={styles.saveButtonText}>
-                    {isSaving ? 'Saving...' : 'Save Changes'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </SettingsDropdown>
-
           {/* Privacy & Security */}
           <SettingsDropdown title="Privacy & Security" icon="shield-outline">
             <View style={styles.sectionContent}>
@@ -414,24 +191,6 @@ const ProfileScreen = () => {
                 <Text style={styles.linkText}>View Privacy Policy</Text>
                 <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
               </TouchableOpacity>
-            </View>
-          </SettingsDropdown>
-
-          {/* Notifications */}
-          <SettingsDropdown title="Notifications" icon="notifications-outline">
-            <View style={styles.sectionContent}>
-              <View style={styles.toggleItem}>
-                <View style={styles.toggleInfo}>
-                  <Text style={styles.toggleLabel}>Enable Notifications</Text>
-                  <Text style={styles.toggleDescription}>
-                    Receive reminders and daily summaries
-                  </Text>
-                </View>
-                {renderToggle(
-                  settings.notifications.enabled,
-                  (value) => handleNotificationChange('enabled', value)
-                )}
-              </View>
             </View>
           </SettingsDropdown>
 
