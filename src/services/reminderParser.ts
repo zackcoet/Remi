@@ -7,9 +7,11 @@ export type ParsedReminder = {
   reminder: string | null;
   datetime: string | null;
   memory: {
-    category: string | null; // e.g., "Girlfriend", "Mom", "Work" - ONLY if AI explicitly assigns
-    title: string | null; // e.g., "Girlfriend Preferences", "Birthday", etc.
-    content: string | null; // natural-language fact, e.g., "Girlfriend's favorite wine is Pinot Grigio."
+    category: string | null; // Top-level category: "Family", "Friends", "Work", etc.
+    entity: string | null; // Entity name within category: "Mom", "Dad", "Sarah", etc.
+    subHeading: string | null; // Sub-heading: "Preferences", "Birthday", "Habits", etc.
+    title: string | null; // Full title: "Mom - Preferences" or just "Mom"
+    content: string | null; // The actual memory content
   };
   tags: string[];
 };
@@ -57,18 +59,43 @@ Required fields:
   IMPORTANT: Use LOCAL time, NOT UTC. Do NOT include timezone suffix (no "Z" or "+00:00").
 
 MEMORY DETECTION:
-If the message contains a personal memory to store, return a SINGLE memory block:
+If the message contains a personal memory to store, return a SINGLE memory block with structured fields:
 {
-  "category": "Girlfriend" (or "Mom", "Dad", "Work", etc. - ONLY if a category can be determined, otherwise null),
-  "title": "Girlfriend Preferences" (or "Birthday", "Habits", etc. - clean readable title),
-  "content": "Girlfriend's favorite wine is Pinot Grigio." (natural-language fact, must be clean and readable)
+  "category": Top-level category from: "Family", "Friends", "Work", "Kids", "Activities", "Ideas", "Finances" (or null if unclear),
+  "entity": Person/entity name like "Mom", "Dad", "Sarah", "John" (or null if not about a person),
+  "subHeading": Sub-heading that categorizes the type of information. Common sub-headings:
+    - "Preferences" (for likes, dislikes, favorites, preferences: "likes white wine", "favorite color is blue", "prefers tea over coffee")
+    - "Birthday" (for birthdays, anniversaries, dates)
+    - "Important Info" (for medical info, allergies, important facts)
+    - "Habits" (for routines, habits, behaviors)
+    - "Notes" (for general notes, observations, other info)
+    (or null if no clear sub-heading)
+  "title": Full title combining entity and sub-heading, e.g., "Mom - Preferences" or just "Mom" if no sub-heading,
+  "content": The actual memory fact, e.g., "likes white wine" or "birthday is March 15th"
 }
+
+EXAMPLES:
+- "my mom likes white wine" → category: "Family", entity: "Mom", subHeading: "Preferences", title: "Mom - Preferences", content: "likes white wine"
+- "mom prefers tea" → category: "Family", entity: "Mom", subHeading: "Preferences", title: "Mom - Preferences", content: "prefers tea"
+- "dad's favorite color is blue" → category: "Family", entity: "Dad", subHeading: "Preferences", title: "Dad - Preferences", content: "favorite color is blue"
+- "Sarah's birthday is March 15" → category: "Friends", entity: "Sarah", subHeading: "Birthday", title: "Sarah - Birthday", content: "birthday is March 15th"
+- "mom takes heart medication at 11am" → category: "Family", entity: "Mom", subHeading: "Important Info", title: "Mom - Important Info", content: "takes heart medication at 11am"
+- "work meeting at 3pm" → category: "Work", entity: null, subHeading: null, title: "Work Meeting", content: "meeting at 3pm"
+
+CRITICAL RULES FOR SUB-HEADINGS:
+- If text mentions "likes", "prefers", "favorite", "dislikes", "hates", "enjoys" → subHeading MUST be "Preferences"
+- If text mentions "birthday", "anniversary", "born" → subHeading MUST be "Birthday"
+- If text mentions medical info, allergies, medications, important facts → subHeading MUST be "Important Info"
+- If text mentions routines, habits, behaviors → subHeading MUST be "Habits"
+- For person-related memories, ALWAYS try to assign a subHeading (default to "Preferences" if it's about likes/dislikes)
 
 IMPORTANT:
 - Return ONLY ONE memory block, not multiple
-- category should be the person name (Girlfriend, Mom, Dad) or topic (Work, Health) if clear
-- title should be descriptive (e.g., "Girlfriend Preferences", not just "Preferences")
-- content should be a complete, natural sentence
+- category should be one of the preset categories if the memory fits, otherwise null
+- entity should be the person's name or relationship (Mom, Dad, Sarah, etc.)
+- subHeading should ALWAYS be assigned for person-related memories when possible (especially "Preferences" for likes/dislikes)
+- title should combine entity and sub-heading when both exist, or just entity/sub-heading if only one exists
+- content should be the actual fact without repeating the entity name
 
 Output MUST be pure JSON in this exact shape:
 {
@@ -76,6 +103,8 @@ Output MUST be pure JSON in this exact shape:
   "datetime": string | null (format: "YYYY-MM-DD HH:mm" in LOCAL time, e.g., "2025-11-27 11:00"),
   "memory": {
     "category": string | null,
+    "entity": string | null,
+    "subHeading": string | null,
     "title": string | null,
     "content": string | null
   },
@@ -127,9 +156,13 @@ Output MUST be pure JSON in this exact shape:
     }
 
     // Ensure memory object exists with correct structure
-    if (!parsed.memory.category && !parsed.memory.title && !parsed.memory.content) {
-      parsed.memory = { category: null, title: null, content: null };
+    if (!parsed.memory.category && !parsed.memory.entity && !parsed.memory.title && !parsed.memory.content) {
+      parsed.memory = { category: null, entity: null, subHeading: null, title: null, content: null };
     }
+    
+    // Ensure all memory fields exist
+    if (!parsed.memory.entity) parsed.memory.entity = null;
+    if (!parsed.memory.subHeading) parsed.memory.subHeading = null;
 
     // reminder, datetime, and memory fields can be null
     return parsed;

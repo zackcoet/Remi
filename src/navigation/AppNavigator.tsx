@@ -13,6 +13,8 @@ import SetReminderScreen from '../screens/SetReminderScreen';
 import NewReminderScreen from '../screens/NewReminderScreen';
 import CategoryNotesScreen from '../screens/CategoryNotesScreen';
 import EditMemoryScreen from '../screens/EditMemoryScreen';
+import EditProfileScreen from '../screens/EditProfileScreen';
+import EditEntryScreen from '../screens/EditEntryScreen';
 import CreateCategoryScreen from '../screens/CreateCategoryScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
@@ -154,6 +156,21 @@ const AppNavigator = () => {
           component={EditMemoryScreen} 
           options={{ 
             headerShown: false,
+          }}
+        />
+        <Stack.Screen 
+          name="EditProfile" 
+          component={EditProfileScreen} 
+          options={{ 
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen 
+          name="EditEntry" 
+          component={EditEntryScreen} 
+          options={{ 
+            headerShown: false,
+            presentation: 'card',
           }}
         />
         <Stack.Screen 

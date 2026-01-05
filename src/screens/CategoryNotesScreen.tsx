@@ -20,6 +20,9 @@ type MemoryItem = {
   content: string;
   createdAt: Date;
   updatedAt: Date;
+  isProfile?: boolean;
+  sections?: Record<string, Array<{content: string, createdAt: number}>>;
+  entity?: string;
 };
 
 export default function CategoryNotesScreen() {
@@ -68,15 +71,28 @@ export default function CategoryNotesScreen() {
       memoriesSnapshot.docs.forEach((doc) => {
         const data = doc.data();
         console.log('📖 CategoryNotes: Memory doc:', doc.id, data);
+        
+        // Check if this is a profile
+        const isProfile = data.isProfile === true;
+        
+        if (isProfile) {
+          // TEMPORARY LOG: Rendering profile
+          console.log("📖 Rendering profile:", data.title || data.entity, data.sections);
+        }
+        
         // Use title and content from memory data
-        const title = data.title || 'Untitled';
+        const title = data.title || data.entity || 'Untitled';
         const content = data.content || '';
+        
         loadedMemories.push({
           id: doc.id,
           title: title,
           content: content,
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || data.createdAt?.toDate() || new Date(),
+          isProfile: isProfile,
+          sections: data.sections || undefined,
+          entity: data.entity || undefined,
         });
       });
 
@@ -114,6 +130,26 @@ export default function CategoryNotesScreen() {
       category: category?.name || "Uncategorized",
       categoryId: category?.id,
       categoryColor: category?.color || Colors.primary 
+    } as never);
+  };
+
+  const handleProfilePress = (memory: MemoryItem) => {
+    // Get category ID
+    let categoryId = category.id;
+    if (!categoryId) {
+      // Category ID should be available, but handle fallback
+      console.warn('Category ID not available for profile navigation');
+      return;
+    }
+    
+    console.log("✏️ Editing profile:", memory.entity || memory.title);
+    navigation.navigate('EditProfile' as never, {
+      profileId: memory.id,
+      categoryId: categoryId,
+      entity: memory.entity || memory.title,
+      sections: memory.sections || {},
+      categoryName: category?.name || "Uncategorized",
+      categoryColor: category?.color || Colors.primary
     } as never);
   };
 
@@ -192,11 +228,33 @@ export default function CategoryNotesScreen() {
   };
 
   const getPreviewText = (memory: MemoryItem): string => {
+    // If this is a profile, render sections summary
+    if (memory.isProfile && memory.sections) {
+      const sectionNames = Object.keys(memory.sections);
+      if (sectionNames.length > 0) {
+        const firstSection = sectionNames[0];
+        const entries = memory.sections[firstSection];
+        if (entries && entries.length > 0) {
+          const firstEntry = entries[0];
+          const sectionTitle = firstSection.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+          return `${sectionTitle}: ${firstEntry.content}`;
+        }
+      }
+      return 'Profile with sections';
+    }
+    
+    // Regular memory preview
     if (memory.content) {
       const firstLine = memory.content.split('\n')[0];
       return firstLine.length > 80 ? firstLine.substring(0, 80) + '...' : firstLine;
     }
     return '';
+  };
+  
+  const capitalizeSectionName = (sectionName: string): string => {
+    return sectionName
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, l => l.toUpperCase());
   };
 
   const formatDate = (date: Date): string => {
@@ -265,27 +323,65 @@ export default function CategoryNotesScreen() {
         </View>
       ) : (
         <ScrollView style={styles.notesList} showsVerticalScrollIndicator={false}>
-          {categoryNotes.map((memory) => (
-            <TouchableOpacity
-              key={memory.id}
-              style={styles.noteItem}
-              onPress={() => handleNotePress(memory)}
-              activeOpacity={0.7}
-            >
-              <View style={styles.noteContent}>
-                <Text style={styles.noteTitle} numberOfLines={1}>
-                  {memory.title || 'Untitled'}
-                </Text>
-                <Text style={styles.notePreview} numberOfLines={2}>
-                  {getPreviewText(memory) || 'No content'}
-                </Text>
-                <Text style={styles.noteDate}>
-                  {formatDate(memory.updatedAt)}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
-            </TouchableOpacity>
-          ))}
+          {categoryNotes.map((memory) => {
+            // Render profile with sections
+            if (memory.isProfile && memory.sections) {
+              return (
+                <TouchableOpacity
+                  key={memory.id}
+                  style={styles.profileItem}
+                  onPress={() => handleProfilePress(memory)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.profileHeader}>
+                    <Text style={styles.profileTitle}>
+                      {memory.title || memory.entity || 'Untitled'}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+                  </View>
+                  {Object.entries(memory.sections).map(([sectionName, entries]) => (
+                    <View key={sectionName} style={styles.sectionContainer}>
+                      <Text style={styles.sectionTitle}>
+                        {capitalizeSectionName(sectionName)}
+                      </Text>
+                      {Array.isArray(entries) && entries.map((entry, index) => (
+                        <View key={index} style={styles.entryContainer}>
+                          <Text style={styles.bullet}>•</Text>
+                          <Text style={styles.entryContent}>{entry.content}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ))}
+                  <Text style={styles.noteDate}>
+                    {formatDate(memory.updatedAt)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }
+            
+            // Render regular memory
+            return (
+              <TouchableOpacity
+                key={memory.id}
+                style={styles.noteItem}
+                onPress={() => handleNotePress(memory)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.noteContent}>
+                  <Text style={styles.noteTitle} numberOfLines={1}>
+                    {memory.title || 'Untitled'}
+                  </Text>
+                  <Text style={styles.notePreview} numberOfLines={2}>
+                    {getPreviewText(memory) || 'No content'}
+                  </Text>
+                  <Text style={styles.noteDate}>
+                    {formatDate(memory.updatedAt)}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       )}
     </SafeAreaView>
@@ -378,6 +474,53 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: Spacing.xl,
+  },
+  profileItem: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+    backgroundColor: Colors.white,
+  },
+  profileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.md,
+  },
+  profileTitle: {
+    ...Typography.h2,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+    flex: 1,
+  },
+  sectionContainer: {
+    marginBottom: Spacing.md,
+  },
+  sectionTitle: {
+    ...Typography.h3,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+    marginBottom: Spacing.xs,
+    marginTop: Spacing.sm,
+  },
+  entryContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: Spacing.xs,
+    paddingLeft: Spacing.sm,
+  },
+  bullet: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginRight: Spacing.xs,
+    marginTop: 2,
+  },
+  entryContent: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    flex: 1,
+    lineHeight: 20,
   },
 });
 

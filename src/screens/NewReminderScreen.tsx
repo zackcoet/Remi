@@ -19,6 +19,8 @@ import { detectCategory } from '../utils/categoryDetection';
 import { FirebaseService } from '../services/firebaseService';
 import { parseLocalDateTime } from '../utils/dateUtils';
 import { Timestamp } from 'firebase/firestore';
+import { mapEntityToCategory, extractEntityName } from '../utils/relationshipMapper';
+import { FIXED_BUCKETS, isValidBucket, normalizeEntityName, normalizeSectionName } from '../utils/entityNormalization';
 
 export default function NewReminderScreen() {
   const navigation = useNavigation();
@@ -35,33 +37,90 @@ export default function NewReminderScreen() {
       const parsed = await parseReminderText(text);
       console.log("✅ Parsed reminder:", JSON.stringify(parsed, null, 2));
 
-      // Step 2: Determine category name - ONLY create if AI explicitly assigns one
+      // Step 2: Determine bucket from fixed list
+      let finalBucket: string | null = null;
+      
+      // Use AI-assigned category if it's a valid fixed bucket
+      if (parsed.memory?.category && isValidBucket(parsed.memory.category)) {
+        finalBucket = parsed.memory.category;
+        console.log("📁 AI assigned bucket:", finalBucket);
+      } 
+      // If we have an entity, try to map it to a bucket
+      else if (parsed.memory?.entity) {
+        const mappedBucket = mapEntityToCategory(parsed.memory.entity);
+        if (mappedBucket && isValidBucket(mappedBucket)) {
+          finalBucket = mappedBucket;
+          console.log("📁 Mapped entity to bucket:", parsed.memory.entity, "→", finalBucket);
+        }
+      }
+      
+      // Step 3: Get or create the bucket category
       let categoryId: string | null = null;
-      if (parsed.memory?.category) {
-        const categoryName = parsed.memory.category;
-        console.log("📁 AI assigned category:", categoryName);
-        categoryId = await FirebaseService.getOrCreateCategory(categoryName);
-        console.log("✅ Category created/found with ID:", categoryId);
+      if (finalBucket) {
+        categoryId = await FirebaseService.getOrCreateCategory(finalBucket);
+        console.log("✅ Bucket created/found with ID:", categoryId);
       } else {
-        console.log("⏭️ No category assigned by AI - skipping category creation");
+        // FALLBACK: Use "Ideas" as default bucket if we have content
+        if (parsed.memory?.content) {
+          finalBucket = "Ideas";
+          categoryId = await FirebaseService.getOrCreateCategory(finalBucket);
+          console.log("⚠️ FALLBACK: Using default bucket 'Ideas'");
+        } else {
+          console.log("⏭️ No bucket determined and no content - skipping memory save");
+        }
       }
 
-      // Step 3: Save memory if memory content exists AND category was assigned
+      // Step 4: Save entity profile memory (ALWAYS save if we have content)
       if (parsed.memory?.content && categoryId) {
-        console.log("💾 Saving memory to category:", categoryId);
-        console.log("   - Title:", parsed.memory.title);
+        // Normalize entity and section
+        const normalizedEntity = normalizeEntityName(parsed.memory.entity);
+        const normalizedSection = normalizeSectionName(parsed.memory.subHeading);
+        
+        console.log("💾 Saving entity profile memory:");
+        console.log("   - Bucket:", finalBucket);
+        console.log("   - Entity:", normalizedEntity);
+        console.log("   - Section:", normalizedSection);
         console.log("   - Content:", parsed.memory.content);
         
-        const memoryDocId = await FirebaseService.saveMemoryToCategory(categoryId, {
-          title: parsed.memory.title,
-          content: parsed.memory.content,
-        });
-        console.log("✅ Memory saved with ID:", memoryDocId);
+        try {
+          // Use entity profile system if we have an entity
+          if (normalizedEntity) {
+            const memoryDocId = await FirebaseService.saveEntityProfileMemory(categoryId, {
+              entity: normalizedEntity,
+              subHeading: normalizedSection,
+              content: parsed.memory.content,
+            });
+            console.log("✅ Entity profile memory saved with ID:", memoryDocId);
+          } else {
+            // Fallback: save as regular memory without entity
+            const memoryDocId = await FirebaseService.saveMemoryToCategory(categoryId, {
+              title: parsed.memory.title || 'Untitled',
+              content: parsed.memory.content,
+              entity: null,
+              subHeading: normalizedSection,
+            });
+            console.log("✅ Regular memory saved with ID:", memoryDocId);
+          }
+        } catch (error) {
+          console.error("❌ Error saving memory, attempting final fallback:", error);
+          // FINAL FALLBACK: Save to Ideas bucket as regular memory
+          try {
+            const fallbackCategoryId = await FirebaseService.getOrCreateCategory("Ideas");
+            const memoryDocId = await FirebaseService.saveMemoryToCategory(fallbackCategoryId, {
+              title: parsed.memory.title || 'Untitled',
+              content: parsed.memory.content,
+            });
+            console.log("✅ FINAL FALLBACK: Memory saved to Ideas bucket with ID:", memoryDocId);
+          } catch (fallbackError) {
+            console.error("❌ CRITICAL: All memory save attempts failed:", fallbackError);
+            // Don't throw - memory saving should never fail the entire operation
+          }
+        }
       } else {
         if (!parsed.memory?.content) {
           console.log("⏭️ Skipping memory save - no memory content");
         } else {
-          console.log("⏭️ Skipping memory save - no category assigned by AI");
+          console.log("⏭️ Skipping memory save - no bucket determined");
         }
       }
 
@@ -96,7 +155,10 @@ export default function NewReminderScreen() {
       }
 
       // Step 6: Navigate to Memories screen to show the new memory
-      navigation.navigate('Memories' as never);
+      // Memories is a tab inside the Main tab navigator, so use nested navigation
+      navigation.navigate('Main' as never, {
+        screen: 'Memories',
+      } as never);
     } catch (error) {
       console.error("❌ Error creating reminder:", error);
     } finally {

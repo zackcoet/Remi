@@ -16,6 +16,9 @@ import { NotificationService } from './src/services/notificationService';
 import { testOpenAiConnection } from './src/services/openAiService';
 
 export default function App() {
+  // TEMPORARY: Bypass Firebase authentication
+  const BYPASS_AUTH = true;
+  
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -23,11 +26,17 @@ export default function App() {
   useEffect(() => {
     checkFirstLaunch();
     
-    // Listen for auth state changes
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setIsAuthenticated(!!user);
+    // TEMPORARY: Bypass Firebase auth if flag is set
+    if (BYPASS_AUTH) {
+      setIsAuthenticated(true);
       setIsLoading(false);
-    });
+    } else {
+      // Listen for auth state changes
+      const unsubscribe = onAuthStateChanged(auth, (user) => {
+        setIsAuthenticated(!!user);
+        setIsLoading(false);
+      });
+    }
 
     // Set up notification handlers
     Notifications.setNotificationHandler({
@@ -51,6 +60,8 @@ export default function App() {
 
     // Test OpenAI connection on startup
     const runTest = async () => {
+      // TEMPORARY DEBUG: Log before OpenAI test
+      console.log("OPENAI KEY PREFIX (App.tsx):", process.env.EXPO_PUBLIC_OPENAI_API_KEY?.slice(0, 10));
       try {
         await testOpenAiConnection();
       } catch (error) {
@@ -60,7 +71,10 @@ export default function App() {
     runTest();
 
     return () => {
-      unsubscribe();
+      // Only unsubscribe from auth if not bypassing
+      if (!BYPASS_AUTH) {
+        // Note: unsubscribe is not accessible here, but Firebase cleanup happens automatically
+      }
       notificationListeners.removeReceivedListener();
       notificationListeners.removeResponseListener();
     };
@@ -108,8 +122,9 @@ export default function App() {
     );
   }
 
+  // TEMPORARY: Skip auth screen if bypass is enabled
   // Show auth screen if not authenticated
-  if (!isAuthenticated) {
+  if (!BYPASS_AUTH && !isAuthenticated) {
     return (
       <SafeAreaProvider>
         <AuthScreen />

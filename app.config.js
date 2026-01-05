@@ -1,3 +1,6 @@
+// Load environment variables from .env file
+require('dotenv').config();
+
 export default {
   expo: {
     name: "Remi",
@@ -27,7 +30,7 @@ export default {
       favicon: "./assets/Remi_logo.png"
     },
     extra: {
-      openaiKey: process.env.OPENAI_API_KEY,
+      openaiKey: process.env.EXPO_PUBLIC_OPENAI_API_KEY,
     },
   },
 };

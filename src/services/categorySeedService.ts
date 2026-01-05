@@ -2,27 +2,32 @@ import { FirebaseService } from './firebaseService';
 import { Category } from '../types';
 
 const PRESET_CATEGORIES = [
-  { name: "Work", color: "#3B82F6" },
   { name: "Family", color: "#10B981" },
-  { name: "Grocery", color: "#F59E0B" }
+  { name: "Friends", color: "#3B82F6" },
+  { name: "Work", color: "#8B5CF6" },
+  { name: "Kids", color: "#F59E0B" },
+  { name: "Activities", color: "#EC4899" },
+  { name: "Ideas", color: "#06B6D4" },
+  { name: "Finances", color: "#14B8A6" }
 ];
 
 export class CategorySeedService {
   static async seedPresetCategories(): Promise<Category[]> {
     try {
-      // Check if categories already exist
+      // Get existing categories
       const existingCategories = await FirebaseService.getCategories();
+      const existingNames = existingCategories.map(c => c.name.toLowerCase());
       
-      if (existingCategories.length > 0) {
-        console.log('Categories already exist, skipping seed');
-        return existingCategories;
-      }
-
       console.log('Seeding preset categories...');
-      const seededCategories: Category[] = [];
+      const seededCategories: Category[] = [...existingCategories];
 
-      // Create each preset category
+      // Create each preset category if it doesn't exist
       for (const preset of PRESET_CATEGORIES) {
+        if (existingNames.includes(preset.name.toLowerCase())) {
+          console.log(`Category "${preset.name}" already exists, skipping`);
+          continue;
+        }
+        
         try {
           const categoryId = await FirebaseService.addCategory(preset);
           const category: Category = {
@@ -33,6 +38,7 @@ export class CategorySeedService {
             updatedAt: new Date(),
           };
           seededCategories.push(category);
+          console.log(`✅ Seeded category: ${preset.name}`);
         } catch (error) {
           console.error(`Error seeding category ${preset.name}:`, error);
         }

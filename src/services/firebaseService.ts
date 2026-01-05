@@ -1,4 +1,4 @@
-import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, where, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, getDoc, getDocs, query, orderBy, where, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebaseConfig';
 import { Category, Reminder } from '../types';
 import type { ParsedReminder } from './reminderParser';
@@ -197,16 +197,26 @@ export class FirebaseService {
     memoryData: {
       title: string | null;
       content: string | null;
+      entity?: string | null;
+      subHeading?: string | null;
     }
   ): Promise<string> {
     try {
       console.log('💾 saveMemoryToCategory called:', { categoryId, memoryData });
       
-      const memoryDoc = {
+      const memoryDoc: any = {
         title: memoryData.title || 'Untitled',
         content: memoryData.content || '',
         createdAt: serverTimestamp(),
       };
+      
+      // Add structured fields if provided
+      if (memoryData.entity) {
+        memoryDoc.entity = memoryData.entity;
+      }
+      if (memoryData.subHeading) {
+        memoryDoc.subHeading = memoryData.subHeading;
+      }
 
       const memoriesRef = collection(db, 'categories', categoryId, 'memories');
       console.log('💾 Writing to path: /categories/' + categoryId + '/memories');
@@ -217,6 +227,447 @@ export class FirebaseService {
     } catch (error) {
       console.error('❌ Error saving memory to category:', error);
       throw new Error('Failed to save memory to category');
+    }
+  }
+  
+  /**
+   * Save or update a structured memory with entity and sub-heading
+   * If a memory with the same entity and sub-heading exists, append to it
+   * Otherwise, create a new memory
+   * @param categoryId - The category document ID
+   * @param memoryData - The structured memory data
+   * @returns The memory document ID
+   */
+  static async saveStructuredMemory(
+    categoryId: string,
+    memoryData: {
+      entity: string | null;
+      subHeading: string | null;
+      title: string | null;
+      content: string | null;
+    }
+  ): Promise<string> {
+    try {
+      console.log('💾 saveStructuredMemory called:', { categoryId, memoryData });
+      
+      // If we have both entity and sub-heading, try to find existing memory
+      if (memoryData.entity && memoryData.subHeading) {
+        const memoriesRef = collection(db, 'categories', categoryId, 'memories');
+        const existingQuery = query(
+          memoriesRef,
+          where('entity', '==', memoryData.entity),
+          where('subHeading', '==', memoryData.subHeading)
+        );
+        const existingSnapshot = await getDocs(existingQuery);
+        
+        if (!existingSnapshot.empty) {
+          // Update existing memory by appending content
+          const existingDoc = existingSnapshot.docs[0];
+          const existingData = existingDoc.data();
+          const updatedContent = existingData.content 
+            ? `${existingData.content}\n\n${memoryData.content}`
+            : memoryData.content;
+          
+          await updateDoc(existingDoc.ref, {
+            content: updatedContent,
+            updatedAt: serverTimestamp(),
+          });
+          
+          console.log('✅ Updated existing structured memory:', existingDoc.id);
+          return existingDoc.id;
+        }
+      }
+      
+      // Create new memory
+      return await this.saveMemoryToCategory(categoryId, memoryData);
+    } catch (error) {
+      console.error('❌ Error saving structured memory:', error);
+      throw new Error('Failed to save structured memory');
+    }
+  }
+
+  /**
+   * Save memory to entity profile with sections
+   * Creates or updates a single entity profile document with section-based storage
+   * @param categoryId - The category (bucket) document ID
+   * @param memoryData - The structured memory data
+   * @returns The entity profile document ID
+   */
+  static async saveEntityProfileMemory(
+    categoryId: string,
+    memoryData: {
+      entity: string | null;
+      subHeading: string | null;
+      content: string | null;
+    }
+  ): Promise<string> {
+    try {
+      // TEMPORARY LOG: Input validation
+      console.log('🔍 saveEntityProfileMemory INPUT:');
+      console.log('   - entity:', memoryData.entity, '(type:', typeof memoryData.entity, ')');
+      console.log('   - subHeading:', memoryData.subHeading, '(type:', typeof memoryData.subHeading, ')');
+      console.log('   - content:', memoryData.content, '(type:', typeof memoryData.content, ', length:', memoryData.content?.length || 0, ')');
+      console.log('   - content truthy?', !!memoryData.content);
+      console.log('   - content trimmed?', memoryData.content?.trim() || '');
+      
+      // TEMPORARY LOG: Bucket chosen
+      const categoryDocRef = doc(db, 'categories', categoryId);
+      const categoryDocSnap = await getDoc(categoryDocRef);
+      const bucketName = categoryDocSnap.data()?.name || 'Unknown';
+      console.log('📦 BUCKET CHOSEN:', bucketName);
+      
+      // Normalize entity name
+      const normalizedEntity = memoryData.entity 
+        ? memoryData.entity.trim().charAt(0).toUpperCase() + memoryData.entity.trim().slice(1).toLowerCase()
+        : null;
+      
+      // TEMPORARY LOG: Entity resolved
+      console.log('👤 ENTITY RESOLVED:', normalizedEntity || 'null');
+      
+      // Normalize section name
+      let sectionName = 'notes'; // Default section
+      if (memoryData.subHeading && memoryData.subHeading.trim()) {
+        const normalized = memoryData.subHeading.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+        if (normalized && normalized.length > 0) {
+          sectionName = normalized;
+        }
+      }
+      
+      // TEMPORARY LOG: Section resolved
+      console.log('📑 SECTION RESOLVED:');
+      console.log('   - Raw subHeading:', memoryData.subHeading);
+      console.log('   - Normalized section:', sectionName);
+      
+      // Validate content - check for empty strings, null, undefined
+      const hasContent = memoryData.content && 
+                        typeof memoryData.content === 'string' && 
+                        memoryData.content.trim().length > 0;
+      
+      console.log('🔍 CONTENT VALIDATION:');
+      console.log('   - hasContent:', hasContent);
+      console.log('   - normalizedEntity:', normalizedEntity);
+      console.log('   - Will proceed?', normalizedEntity && hasContent);
+      
+      if (!normalizedEntity || !hasContent) {
+        // Fallback: save as regular memory
+        console.log('⚠️ FALLBACK: Saving as regular memory');
+        console.log('   - Reason: normalizedEntity?', !!normalizedEntity, 'hasContent?', hasContent);
+        return await this.saveMemoryToCategory(categoryId, {
+          title: normalizedEntity || 'Untitled',
+          content: memoryData.content || '',
+          entity: normalizedEntity,
+          subHeading: memoryData.subHeading,
+        });
+      }
+      
+      const memoriesRef = collection(db, 'categories', categoryId, 'memories');
+      
+      // Try to find existing entity profile
+      const entityQuery = query(
+        memoriesRef,
+        where('entity', '==', normalizedEntity),
+        where('isProfile', '==', true)
+      );
+      const existingProfileSnapshot = await getDocs(entityQuery);
+      
+      if (!existingProfileSnapshot.empty) {
+        // UPDATE EXISTING PROFILE
+        const existingProfile = existingProfileSnapshot.docs[0];
+        const existingData = existingProfile.data();
+        const sections = existingData.sections || {};
+        
+        // TEMPORARY LOG: Writing section entry
+        console.log("🧩 Writing section entry:", sectionName, memoryData.content);
+        
+        // Initialize section as array if it doesn't exist
+        if (!sections[sectionName]) {
+          sections[sectionName] = [];
+        }
+        
+        // Handle backward compatibility: if section is a string, convert to array
+        if (typeof sections[sectionName] === 'string') {
+          console.log('   - Converting string section to array format');
+          sections[sectionName] = [{
+            content: sections[sectionName],
+            createdAt: Date.now()
+          }];
+        }
+        
+        // Ensure section is an array
+        if (!Array.isArray(sections[sectionName])) {
+          sections[sectionName] = [];
+        }
+        
+        // Append new entry to the section array
+        // Use Date.now() instead of serverTimestamp() - Firestore doesn't allow serverTimestamp() inside arrays
+        const contentToSave = memoryData.content?.trim() || '';
+        console.log('🔍 CONTENT TO SAVE:');
+        console.log('   - Original:', memoryData.content);
+        console.log('   - Trimmed:', contentToSave);
+        console.log('   - Length:', contentToSave.length);
+        
+        if (!contentToSave) {
+          throw new Error('Content is empty after trimming');
+        }
+        
+        const newEntry = {
+          content: contentToSave,
+          createdAt: Date.now()
+        };
+        sections[sectionName].push(newEntry);
+        
+        console.log('   - Appending to existing section:', sectionName);
+        console.log('   - Section now has', sections[sectionName].length, 'entries');
+        console.log('   - Last entry content:', sections[sectionName][sections[sectionName].length - 1].content);
+        
+        await updateDoc(existingProfile.ref, {
+          sections: sections,
+          updatedAt: serverTimestamp(), // Top-level field - OK to use serverTimestamp()
+        });
+        
+        console.log('✅ APPEND DECISION: Updated existing entity profile');
+        console.log('✅ Profile saved successfully, skipping fallback');
+        console.log('   - Entity:', normalizedEntity);
+        console.log('   - Section:', sectionName);
+        console.log('   - Profile ID:', existingProfile.id);
+        console.log('   - All sections in profile:', Object.keys(sections).join(', '));
+        
+        return existingProfile.id;
+      } else {
+        // CREATE NEW PROFILE
+        // TEMPORARY LOG: Writing section entry
+        console.log("🧩 Writing section entry:", sectionName, memoryData.content);
+        
+        // Initialize section as array with first entry
+        // Use Date.now() instead of serverTimestamp() - Firestore doesn't allow serverTimestamp() inside arrays
+        const contentToSave = memoryData.content?.trim() || '';
+        console.log('🔍 CONTENT TO SAVE (NEW PROFILE):');
+        console.log('   - Original:', memoryData.content);
+        console.log('   - Trimmed:', contentToSave);
+        console.log('   - Length:', contentToSave.length);
+        
+        if (!contentToSave) {
+          throw new Error('Content is empty after trimming');
+        }
+        
+        const sections: Record<string, Array<{content: string, createdAt: number}>> = {
+          [sectionName]: [{
+            content: contentToSave,
+            createdAt: Date.now()
+          }]
+        };
+        
+        console.log('   - Creating new section:', sectionName);
+        console.log('   - Section initialized with 1 entry');
+        console.log('   - Entry content:', sections[sectionName][0].content);
+        
+        const profileDoc = {
+          entity: normalizedEntity,
+          title: normalizedEntity,
+          isProfile: true,
+          sections: sections,
+          createdAt: serverTimestamp(), // Top-level field - OK to use serverTimestamp()
+          updatedAt: serverTimestamp(), // Top-level field - OK to use serverTimestamp()
+        };
+        
+        const docRef = await addDoc(memoriesRef, profileDoc);
+        
+        console.log('✅ CREATE DECISION: Created new entity profile');
+        console.log('✅ Profile saved successfully, skipping fallback');
+        console.log('   - Entity:', normalizedEntity);
+        console.log('   - Section:', sectionName);
+        console.log('   - Profile ID:', docRef.id);
+        
+        return docRef.id;
+      }
+    } catch (error) {
+      console.error('❌ Error saving entity profile memory:', error);
+      // FALLBACK: Try to save as regular memory
+      try {
+        console.log('🔄 FALLBACK: Attempting regular memory save');
+        return await this.saveMemoryToCategory(categoryId, {
+          title: memoryData.entity || 'Untitled',
+          content: memoryData.content || '',
+          entity: memoryData.entity,
+          subHeading: memoryData.subHeading,
+        });
+      } catch (fallbackError) {
+        console.error('❌ CRITICAL: All save attempts failed:', fallbackError);
+        throw new Error('Failed to save memory - all fallbacks exhausted');
+      }
+    }
+  }
+
+  /**
+   * Update a specific entry in an entity profile section
+   * If newContent is empty, deletes the entry
+   * @param categoryId - The category document ID
+   * @param profileId - The profile document ID
+   * @param sectionName - The section name
+   * @param entryIndex - The index of the entry in the section array
+   * @param newContent - The new content for the entry (empty string to delete)
+   * @returns Promise<void>
+   */
+  static async updateProfileEntry(
+    categoryId: string,
+    profileId: string,
+    sectionName: string,
+    entryIndex: number,
+    newContent: string
+  ): Promise<void> {
+    try {
+      console.log('✏️ updateProfileEntry called:', { categoryId, profileId, sectionName, entryIndex });
+      
+      const profileRef = doc(db, 'categories', categoryId, 'memories', profileId);
+      const profileDoc = await getDoc(profileRef);
+      
+      if (!profileDoc.exists()) {
+        throw new Error('Profile not found');
+      }
+      
+      const profileData = profileDoc.data();
+      const sections = { ...(profileData.sections || {}) };
+      
+      // Ensure section exists and is an array
+      if (!sections[sectionName] || !Array.isArray(sections[sectionName])) {
+        throw new Error(`Section ${sectionName} not found or is not an array`);
+      }
+      
+      // Validate entry index
+      if (entryIndex < 0 || entryIndex >= sections[sectionName].length) {
+        throw new Error(`Invalid entry index: ${entryIndex}`);
+      }
+      
+      const trimmedContent = newContent.trim();
+      
+      // If content is empty, delete the entry
+      if (!trimmedContent) {
+        console.log('🗑️ Deleting entry (empty content)');
+        sections[sectionName].splice(entryIndex, 1);
+        
+        // If section is now empty, delete the section
+        if (sections[sectionName].length === 0) {
+          console.log('🗑️ Deleting empty section:', sectionName);
+          delete sections[sectionName];
+        }
+      } else {
+        // Update the entry content
+        sections[sectionName][entryIndex] = {
+          ...sections[sectionName][entryIndex],
+          content: trimmedContent,
+        };
+      }
+      
+      // Update the document
+      await updateDoc(profileRef, {
+        sections: sections,
+        updatedAt: serverTimestamp(),
+      });
+      
+      console.log('✅ Profile entry updated/deleted successfully');
+    } catch (error) {
+      console.error('❌ Error updating profile entry:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Delete a specific entry from an entity profile section
+   * @param categoryId - The category document ID
+   * @param profileId - The profile document ID
+   * @param sectionName - The section name
+   * @param entryIndex - The index of the entry to delete
+   * @returns Promise<void>
+   */
+  static async deleteProfileEntry(
+    categoryId: string,
+    profileId: string,
+    sectionName: string,
+    entryIndex: number
+  ): Promise<void> {
+    try {
+      console.log('🗑️ deleteProfileEntry called:', { categoryId, profileId, sectionName, entryIndex });
+      
+      const profileRef = doc(db, 'categories', categoryId, 'memories', profileId);
+      const profileDoc = await getDoc(profileRef);
+      
+      if (!profileDoc.exists()) {
+        throw new Error('Profile not found');
+      }
+      
+      const profileData = profileDoc.data();
+      const sections = { ...(profileData.sections || {}) };
+      
+      // Ensure section exists and is an array
+      if (!sections[sectionName] || !Array.isArray(sections[sectionName])) {
+        throw new Error(`Section ${sectionName} not found or is not an array`);
+      }
+      
+      // Validate entry index
+      if (entryIndex < 0 || entryIndex >= sections[sectionName].length) {
+        throw new Error(`Invalid entry index: ${entryIndex}`);
+      }
+      
+      // Delete the entry
+      sections[sectionName].splice(entryIndex, 1);
+      
+      // If section is now empty, delete the section
+      if (sections[sectionName].length === 0) {
+        console.log('🗑️ Deleting empty section:', sectionName);
+        delete sections[sectionName];
+      }
+      
+      // Update the document
+      await updateDoc(profileRef, {
+        sections: sections,
+        updatedAt: serverTimestamp(),
+      });
+      
+      console.log('✅ Profile entry deleted successfully');
+    } catch (error) {
+      console.error('❌ Error deleting profile entry:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Delete an entire section from an entity profile
+   * @param categoryId - The category document ID
+   * @param profileId - The profile document ID
+   * @param sectionName - The section name to delete
+   * @returns Promise<void>
+   */
+  static async deleteProfileSection(
+    categoryId: string,
+    profileId: string,
+    sectionName: string
+  ): Promise<void> {
+    try {
+      console.log('🗑️ deleteProfileSection called:', { categoryId, profileId, sectionName });
+      
+      const profileRef = doc(db, 'categories', categoryId, 'memories', profileId);
+      const profileDoc = await getDoc(profileRef);
+      
+      if (!profileDoc.exists()) {
+        throw new Error('Profile not found');
+      }
+      
+      const profileData = profileDoc.data();
+      const sections = { ...(profileData.sections || {}) };
+      
+      // Delete the section
+      delete sections[sectionName];
+      
+      // Update the document
+      await updateDoc(profileRef, {
+        sections: sections,
+        updatedAt: serverTimestamp(),
+      });
+      
+      console.log('✅ Profile section deleted successfully');
+    } catch (error) {
+      console.error('❌ Error deleting profile section:', error);
+      throw error;
     }
   }
 
