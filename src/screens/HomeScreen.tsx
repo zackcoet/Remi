@@ -140,7 +140,7 @@ const HomeScreen = () => {
             onPress={() => navigation.navigate('NewReminder' as never)}
             activeOpacity={0.8}
           >
-            <Text style={styles.reminderText}>Set New Reminder</Text>
+            <Text style={styles.reminderText}>What can Remi assist with</Text>
           </TouchableOpacity>
         </View>
       </View>

@@ -6,6 +6,7 @@ import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import { FirebaseService } from '../services/firebaseService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebaseConfig';
+import AddSectionModal from './AddSectionModal';
 
 interface EditProfileScreenParams {
   profileId: string;
@@ -25,6 +26,7 @@ export default function EditProfileScreen() {
   const [sections, setSections] = useState<Record<string, Array<{content: string, createdAt: number}>>>(initialSections || {});
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null); // Track which entry/section is being deleted
+  const [showAddSectionModal, setShowAddSectionModal] = useState(false);
 
   console.log("✏️ Editing profile:", entity);
   console.log("   - Profile ID:", profileId);
@@ -89,38 +91,6 @@ export default function EditProfileScreen() {
     } as never);
   };
 
-  const handleDeleteEntry = (sectionName: string, entryIndex: number) => {
-    Alert.alert(
-      'Delete Entry?',
-      'Are you sure you want to delete this entry?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setDeleting(`${sectionName}-${entryIndex}`);
-              await FirebaseService.deleteProfileEntry(
-                categoryId,
-                profileId,
-                sectionName,
-                entryIndex
-              );
-              // Reload profile data
-              await loadProfileData();
-            } catch (error) {
-              console.error('❌ Error deleting entry:', error);
-              Alert.alert('Error', 'Failed to delete entry. Please try again.');
-            } finally {
-              setDeleting(null);
-            }
-          },
-        },
-      ]
-    );
-  };
-
   const handleDeleteSection = (sectionName: string) => {
     const sectionEntries = sections[sectionName] || [];
     const entryCount = sectionEntries.length;
@@ -155,6 +125,17 @@ export default function EditProfileScreen() {
     );
   };
 
+  const handleAddSection = async (sectionName: string, initialContent: string) => {
+    await FirebaseService.addProfileSection(
+      categoryId,
+      profileId,
+      sectionName,
+      initialContent
+    );
+    // Reload profile data to show new section
+    await loadProfileData();
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       {/* Header */}
@@ -167,7 +148,13 @@ export default function EditProfileScreen() {
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{entity || 'Profile'}</Text>
-        <View style={styles.headerPlaceholder} />
+        <TouchableOpacity
+          style={styles.addSectionButton}
+          onPress={() => setShowAddSectionModal(true)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="add-circle" size={28} color={Colors.primary} />
+        </TouchableOpacity>
       </View>
 
       {/* Profile Content */}
@@ -194,36 +181,19 @@ export default function EditProfileScreen() {
               </View>
               {Array.isArray(entries) && entries.length > 0 ? (
                 entries.map((entry, index) => (
-                  <View key={index} style={styles.entryContainer}>
+                  <TouchableOpacity
+                    key={index}
+                    style={styles.entryContainer}
+                    onPress={() => handleEditEntry(sectionName, index, entry.content)}
+                    activeOpacity={0.7}
+                  >
                     <View style={styles.entryContent}>
                       <Text style={styles.entryText}>{entry.content}</Text>
                       <Text style={styles.entryDate}>
                         {formatDate(entry.createdAt)}
                       </Text>
                     </View>
-                    <View style={styles.entryActions}>
-                      <TouchableOpacity
-                        style={styles.editButton}
-                        onPress={() => handleEditEntry(sectionName, index, entry.content)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        disabled={deleting === `${sectionName}-${index}`}
-                      >
-                        <Ionicons name="create-outline" size={20} color={Colors.textSecondary} />
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.deleteButton}
-                        onPress={() => handleDeleteEntry(sectionName, index)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        disabled={deleting === `${sectionName}-${index}`}
-                      >
-                        {deleting === `${sectionName}-${index}` ? (
-                          <ActivityIndicator size="small" color={Colors.error} />
-                        ) : (
-                          <Ionicons name="trash-outline" size={18} color={Colors.error} />
-                        )}
-                      </TouchableOpacity>
-                    </View>
-                  </View>
+                  </TouchableOpacity>
                 ))
               ) : (
                 <Text style={styles.emptySection}>No entries in this section</Text>
@@ -235,11 +205,19 @@ export default function EditProfileScreen() {
             <Ionicons name="document-text-outline" size={64} color={Colors.textLight} />
             <Text style={styles.emptyTitle}>No Sections Yet</Text>
             <Text style={styles.emptySubtitle}>
-              Add content to create sections
+              Tap + to add a section
             </Text>
           </View>
         )}
       </ScrollView>
+
+      {/* Add Section Modal */}
+      <AddSectionModal
+        visible={showAddSectionModal}
+        onClose={() => setShowAddSectionModal(false)}
+        onSave={handleAddSection}
+        existingSectionNames={Object.keys(sections)}
+      />
     </SafeAreaView>
   );
 }
@@ -270,8 +248,8 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
   },
-  headerPlaceholder: {
-    width: 40,
+  addSectionButton: {
+    padding: Spacing.xs,
   },
   content: {
     flex: 1,
@@ -298,25 +276,16 @@ const styles = StyleSheet.create({
   },
   deleteSectionButton: {
     padding: Spacing.xs,
-    marginLeft: Spacing.sm,
   },
   entryContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     marginBottom: Spacing.md,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
     backgroundColor: Colors.background,
     borderRadius: BorderRadius.md,
   },
   entryContent: {
     flex: 1,
-    marginRight: Spacing.sm,
-  },
-  entryActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
   },
   entryText: {
     ...Typography.body,
@@ -328,14 +297,6 @@ const styles = StyleSheet.create({
     ...Typography.small,
     color: Colors.textLight,
     fontSize: 12,
-  },
-  editButton: {
-    padding: Spacing.xs,
-    marginTop: 2,
-  },
-  deleteButton: {
-    padding: Spacing.xs,
-    marginTop: 2,
   },
   emptyState: {
     flex: 1,

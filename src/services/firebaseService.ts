@@ -672,6 +672,121 @@ export class FirebaseService {
   }
 
   /**
+   * Manually add a new section to an entity profile
+   * @param categoryId - The category document ID
+   * @param profileId - The profile document ID
+   * @param sectionName - The normalized section name
+   * @param initialContent - Optional initial content for the section
+   * @returns Promise<void>
+   */
+  static async addProfileSection(
+    categoryId: string,
+    profileId: string,
+    sectionName: string,
+    initialContent?: string
+  ): Promise<void> {
+    try {
+      console.log('➕ addProfileSection called:', { categoryId, profileId, sectionName, hasContent: !!initialContent });
+      
+      const profileRef = doc(db, 'categories', categoryId, 'memories', profileId);
+      const profileDoc = await getDoc(profileRef);
+      
+      if (!profileDoc.exists()) {
+        throw new Error('Profile not found');
+      }
+      
+      const profileData = profileDoc.data();
+      const sections = { ...(profileData.sections || {}) };
+      
+      // Check if section already exists
+      if (sections[sectionName]) {
+        throw new Error(`Section "${sectionName}" already exists`);
+      }
+      
+      // Create new section with optional initial entry
+      const newSection: Array<{content: string, createdAt: number}> = [];
+      if (initialContent && initialContent.trim()) {
+        newSection.push({
+          content: initialContent.trim(),
+          createdAt: Date.now(),
+        });
+      }
+      
+      sections[sectionName] = newSection;
+      
+      // Update the document
+      await updateDoc(profileRef, {
+        sections: sections,
+        updatedAt: serverTimestamp(),
+      });
+      
+      console.log('✅ Profile section added successfully');
+    } catch (error) {
+      console.error('❌ Error adding profile section:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Rename a section in an entity profile
+   * @param categoryId - The category document ID
+   * @param profileId - The profile document ID
+   * @param oldSectionName - The current normalized section name
+   * @param newSectionName - The new normalized section name
+   * @returns Promise<void>
+   */
+  static async renameProfileSection(
+    categoryId: string,
+    profileId: string,
+    oldSectionName: string,
+    newSectionName: string
+  ): Promise<void> {
+    try {
+      console.log('✏️ renameProfileSection called:', { categoryId, profileId, oldSectionName, newSectionName });
+      
+      const profileRef = doc(db, 'categories', categoryId, 'memories', profileId);
+      const profileDoc = await getDoc(profileRef);
+      
+      if (!profileDoc.exists()) {
+        throw new Error('Profile not found');
+      }
+      
+      const profileData = profileDoc.data();
+      const sections = { ...(profileData.sections || {}) };
+      
+      // Check if old section exists
+      if (!sections[oldSectionName]) {
+        throw new Error(`Section "${oldSectionName}" not found`);
+      }
+      
+      // Check if new section name already exists
+      if (sections[newSectionName] && newSectionName !== oldSectionName) {
+        throw new Error(`Section "${newSectionName}" already exists`);
+      }
+      
+      // Get the entries from the old section
+      const sectionEntries = sections[oldSectionName];
+      
+      // Remove the old section
+      delete sections[oldSectionName];
+      
+      // Add the new section with the same entries
+      sections[newSectionName] = sectionEntries;
+      
+      // Update the document
+      await updateDoc(profileRef, {
+        sections: sections,
+        updatedAt: serverTimestamp(),
+      });
+      
+      console.log('✅ Profile section renamed successfully');
+    } catch (error) {
+      console.error('❌ Error renaming profile section:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Save a reminder to a category's nested reminders collection
    * @param categoryId - The category document ID
    * @param reminderData - The reminder data from parsed result

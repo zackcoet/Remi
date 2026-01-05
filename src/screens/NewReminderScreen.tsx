@@ -178,7 +178,7 @@ export default function NewReminderScreen() {
       >
         {/* Header with close button */}
         <View style={styles.header}>
-          <Text style={styles.headerText}>New Reminder</Text>
+          <Text style={styles.headerText}>What's on your mind</Text>
           <TouchableOpacity
             onPress={handleClose}
             style={styles.closeButton}
