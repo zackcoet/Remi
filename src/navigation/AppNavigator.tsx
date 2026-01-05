@@ -16,6 +16,8 @@ import EditMemoryScreen from '../screens/EditMemoryScreen';
 import EditProfileScreen from '../screens/EditProfileScreen';
 import EditEntryScreen from '../screens/EditEntryScreen';
 import EditSectionScreen from '../screens/EditSectionScreen';
+import UploadImportScreen from '../screens/UploadImportScreen';
+import EmailPreviewScreen from '../screens/EmailPreviewScreen';
 import CreateCategoryScreen from '../screens/CreateCategoryScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
@@ -177,6 +179,22 @@ const AppNavigator = () => {
         <Stack.Screen 
           name="EditSection" 
           component={EditSectionScreen} 
+          options={{ 
+            headerShown: false,
+            presentation: 'card',
+          }}
+        />
+        <Stack.Screen 
+          name="UploadImport" 
+          component={UploadImportScreen} 
+          options={{ 
+            headerShown: false,
+            presentation: 'card',
+          }}
+        />
+        <Stack.Screen 
+          name="EmailPreview" 
+          component={EmailPreviewScreen} 
           options={{ 
             headerShown: false,
             presentation: 'card',

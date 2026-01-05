@@ -207,6 +207,16 @@ export default function NewReminderScreen() {
               autoFocus
             />
           </View>
+
+          {/* Import Button */}
+          <TouchableOpacity
+            style={styles.importButton}
+            onPress={() => navigation.navigate('UploadImport' as never)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="cloud-upload-outline" size={20} color="#6B7280" />
+            <Text style={styles.importButtonText}>Import</Text>
+          </TouchableOpacity>
         </ScrollView>
 
         {/* Create Reminder Button - Fixed at bottom */}
@@ -279,7 +289,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   textInput: {
-    minHeight: 300,
+    minHeight: 120,
     fontSize: 18,
     lineHeight: 28,
     backgroundColor: '#F8F9FB',
@@ -334,5 +344,23 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
     letterSpacing: 0.2,
+  },
+  importButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: '#F8F9FB',
+    borderWidth: 1,
+    borderColor: '#E1E5EB',
+    marginTop: 8,
+  },
+  importButtonText: {
+    fontSize: 16,
+    color: '#6B7280',
+    fontWeight: '500',
+    marginLeft: 8,
   },
 });

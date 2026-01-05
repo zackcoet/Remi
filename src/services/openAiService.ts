@@ -3,9 +3,6 @@
  * Uses fetch instead of the openai npm package to avoid bundler issues
  */
 
-// TEMPORARY DEBUG: Log OpenAI key prefix
-console.log("OPENAI KEY PREFIX:", process.env.EXPO_PUBLIC_OPENAI_API_KEY?.slice(0, 10));
-
 const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY;
 
 /**
