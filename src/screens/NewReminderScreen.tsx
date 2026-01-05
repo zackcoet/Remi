@@ -85,12 +85,21 @@ export default function NewReminderScreen() {
         try {
           // Use entity profile system if we have an entity
           if (normalizedEntity) {
+            // Resolve entity identity using identity graph
+            const { resolveEntityIdentity, appendAliasesToEntityProfile } = await import('../utils/entityIdentityGraph');
+            const resolved = await resolveEntityIdentity(normalizedEntity, categoryId, []);
+            
             const memoryDocId = await FirebaseService.saveEntityProfileMemory(categoryId, {
-              entity: normalizedEntity,
+              entity: resolved.entityName,
               subHeading: normalizedSection,
               content: parsed.memory.content,
             });
             console.log("✅ Entity profile memory saved with ID:", memoryDocId);
+            
+            // Append any aliases that were discovered
+            if (resolved.aliasesAppended.length > 0) {
+              console.log(`➕ Aliases appended: [${resolved.aliasesAppended.join(', ')}]`);
+            }
           } else {
             // Fallback: save as regular memory without entity
             const memoryDocId = await FirebaseService.saveMemoryToCategory(categoryId, {

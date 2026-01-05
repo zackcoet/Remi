@@ -3,6 +3,8 @@
  * Uses OpenAI to extract structured information from documents
  */
 
+import { extractJsonFromAIResponse } from '../utils/jsonExtractor';
+
 export interface ParsedDocumentEntity {
   category: string; // Must be one of: "Family", "Friends", "Work", "Kids", "Activities", "Ideas", "Finances"
   entity: string; // Entity name (e.g., "Mom", "OpsPro", "Marissa")
@@ -138,10 +140,11 @@ Return an empty array if no relevant information is found.`,
     const text = textContent.text.trim();
     console.log('📝 Extracted text from response:', text.substring(0, 200) + '...');
 
-    // Parse the JSON string
+    // Parse the JSON string (sanitize Markdown fences if present)
     let parsedContent: ParsedDocument;
     try {
-      parsedContent = JSON.parse(text);
+      const cleanedText = extractJsonFromAIResponse(text);
+      parsedContent = JSON.parse(cleanedText);
     } catch (parseError) {
       console.error('❌ Failed to parse JSON from response. Raw text:', text);
       throw new Error(`Failed to parse JSON response: ${parseError instanceof Error ? parseError.message : 'Unknown error'}`);

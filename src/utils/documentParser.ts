@@ -3,7 +3,7 @@
  * Extracts text from various document formats
  */
 
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 export interface DocumentText {
   text: string;

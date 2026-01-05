@@ -3,6 +3,8 @@
  * Uses OpenAI Responses API to parse natural language reminder text into structured data
  */
 
+import { extractJsonFromAIResponse } from "../utils/jsonExtractor";
+
 export type ParsedReminder = {
   reminder: string | null;
   datetime: string | null;
@@ -141,10 +143,11 @@ Output MUST be pure JSON in this exact shape:
 
     const text = textContent.text.trim();
 
-    // Parse the JSON string
+    // Parse the JSON string (sanitize Markdown fences if present)
     let parsed: ParsedReminder;
     try {
-      parsed = JSON.parse(text);
+      const cleanedText = extractJsonFromAIResponse(text);
+      parsed = JSON.parse(cleanedText);
     } catch (parseError) {
       console.error("❌ Failed to parse JSON from response. Raw text:", text);
       throw new Error(`Failed to parse JSON response: ${parseError instanceof Error ? parseError.message : 'Unknown error'}`);

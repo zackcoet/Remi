@@ -12,14 +12,12 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import { parseEmlFile, ParsedEmail } from '../utils/emailParser';
-import { extractDocumentText } from '../utils/documentParser';
-import { parseDocumentText } from '../services/documentParserService';
-import { FirebaseService } from '../services/firebaseService';
-import { normalizeEntityName, normalizeSectionName } from '../utils/entityNormalization';
-import { Timestamp } from 'firebase/firestore';
+import { extractTextFromDocument } from '../services/documentTextExtractionService';
+import { analyzeDocumentText, applyDocumentInsights, CONFIDENCE_THRESHOLD } from '../services/documentIntelligenceService';
+import { uploadPdfForServerParsing } from '../services/pdfUploadService';
 
 export type ImportSource = 'gmail' | 'outlook' | 'documents';
 
@@ -180,13 +178,13 @@ export default function UploadImportScreen() {
           
           // HARDEN: Validate file type before processing
           const fileExtension = file.name.toLowerCase().split('.').pop() || '';
-          const supportedExtensions = ['txt'];
-          const unsupportedExtensions = ['docx', 'pdf', 'md', 'rtf'];
+          const supportedExtensions = ['txt', 'pdf', 'docx'];
+          const unsupportedExtensions = ['md', 'rtf', 'doc'];
           
           if (!supportedExtensions.includes(fileExtension)) {
             const errorMessage = unsupportedExtensions.includes(fileExtension)
-              ? `${fileExtension.toUpperCase()} files are not yet supported. Please use .txt files for document intelligence.`
-              : `Unsupported file type: .${fileExtension}. Please use .txt files for document intelligence.`;
+              ? `${fileExtension.toUpperCase()} files are not yet supported. Please use .txt, .pdf, or .docx files.`
+              : `Unsupported file type: .${fileExtension}. Please use .txt, .pdf, or .docx files.`;
             
             console.warn('⚠️ Unsupported file type attempted:', fileExtension);
             Alert.alert('Unsupported File Type', errorMessage);
@@ -194,116 +192,111 @@ export default function UploadImportScreen() {
             return;
           }
           
-          // Additional MIME type check
-          if (file.mimeType && file.mimeType !== 'text/plain') {
-            console.warn('⚠️ Unsupported MIME type:', file.mimeType);
+          // Additional MIME type check (allow PDF and DOCX)
+          const supportedMimeTypes = [
+            'text/plain',
+            'application/pdf',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          ];
+          if (file.mimeType && !supportedMimeTypes.includes(file.mimeType)) {
+            // Only warn, don't block (file extension is the primary check)
+            console.warn('⚠️ Unrecognized MIME type, but file extension is supported:', file.mimeType);
+          }
+          
+          console.log('✅ File type validated:', fileExtension);
+          console.log('📄 Processing document:', file.name);
+          
+          // Extract text from document
+          const extractedText = await extractTextFromDocument({
+            uri: file.uri,
+            type: file.mimeType || '',
+            name: file.name,
+          });
+          
+          // Handle PDF routing to server
+          if (extractedText === '__PDF_REQUIRES_SERVER__') {
+            console.log('📤 PDF requires server parsing');
+            try {
+              await uploadPdfForServerParsing({
+                uri: file.uri,
+                name: file.name,
+                type: file.mimeType || 'application/pdf',
+                size: file.size,
+              });
+              
+              Alert.alert(
+                'PDF Processed',
+                'Successfully processed PDF. Check logs for details.',
+                [
+                  {
+                    text: 'OK',
+                    onPress: () => {
+                      navigation.goBack();
+                    },
+                  },
+                ]
+              );
+            } catch (error) {
+              console.error('❌ PDF processing error:', error);
+              Alert.alert(
+                'PDF Processing Error',
+                'Failed to process PDF. Please ensure the PDF parser server is running on http://192.168.1.160:3333'
+              );
+            }
+            setUploading(null);
+            return;
+          }
+          
+          console.log('📄 Extracted text length:', extractedText.length);
+          
+          // Safety guard: validate extracted text
+          if (!extractedText || extractedText.length < 50) {
+            console.warn('⚠️ Document too small or empty, skipping analysis');
             Alert.alert(
-              'Unsupported File Type',
-              'Only plain text files (.txt) are supported for document intelligence at this time.'
+              'Document Too Small',
+              'The document appears to be empty or too small to analyze. Please ensure the document contains readable text.'
             );
             setUploading(null);
             return;
           }
           
-          console.log('✅ File type validated:', fileExtension);
+          // Analyze document with AI
+          const analysis = await analyzeDocumentText(extractedText);
+          console.log('🧠 Document insights:', analysis.insights);
+          console.log('🧠 Insights found:', analysis.insights.length);
           
-          // Extract text from document
-          const documentText = await extractDocumentText(file.uri, file.name);
+          // Apply confidence filtering (CRITICAL: before saving)
+          const safeInsights = analysis.insights.filter((i) => i.confidence >= CONFIDENCE_THRESHOLD);
           
-          // Validate extracted text exists
-          if (!documentText.text || documentText.text.trim().length === 0) {
-            throw new Error('Document appears to be empty or could not be read.');
+          console.log(`✅ Accepted insights: ${safeInsights.length} (threshold: ${CONFIDENCE_THRESHOLD})`);
+          console.log(`⚠️ Filtered out: ${analysis.insights.length - safeInsights.length} low-confidence insights`);
+          
+          // Log filtered insights
+          const filteredOut = analysis.insights.filter((i) => i.confidence < CONFIDENCE_THRESHOLD);
+          if (filteredOut.length > 0) {
+            console.log('⚠️ Low-confidence insights ignored:', filteredOut.map(i => ({
+              type: i.type,
+              confidence: i.confidence,
+              preview: i.type === 'memory' ? i.content?.substring(0, 50) : i.reminderText?.substring(0, 50),
+            })));
           }
           
-          console.log('✅ Document text extracted:', documentText.text.length, 'characters');
-          
-          // Parse document with AI
-          const parsed = await parseDocumentText(documentText.text);
-          console.log('✅ Document parsed:', {
-            entities: parsed.entities.length,
-            reminders: parsed.reminders.length,
-          });
-          
-          // Process entities
-          let entitiesSaved = 0;
-          for (const entity of parsed.entities) {
-            try {
-              // Get or create category
-              const categoryId = await FirebaseService.getOrCreateCategory(entity.category);
-              console.log(`📁 Category "${entity.category}" found/created:`, categoryId);
-              
-              // Normalize entity and section names
-              const normalizedEntity = normalizeEntityName(entity.entity);
-              const normalizedSection = normalizeSectionName(entity.section);
-              
-              if (normalizedEntity) {
-                // Save to entity profile
-                await FirebaseService.saveEntityProfileMemory(categoryId, {
-                  entity: normalizedEntity,
-                  subHeading: normalizedSection,
-                  content: entity.content,
-                });
-                entitiesSaved++;
-                console.log(`✅ Entity saved: ${normalizedEntity} → ${normalizedSection}`);
-              } else {
-                // Fallback: save as regular memory
-                await FirebaseService.saveMemoryToCategory(categoryId, {
-                  title: entity.entity || 'Untitled',
-                  content: entity.content,
-                  entity: null,
-                  subHeading: normalizedSection,
-                });
-                entitiesSaved++;
-                console.log(`✅ Memory saved to category: ${entity.category}`);
-              }
-            } catch (error) {
-              console.error(`❌ Error saving entity:`, error);
-              // Continue with next entity
-            }
+          // Apply insights safely
+          if (safeInsights.length > 0) {
+            await applyDocumentInsights(safeInsights);
+            console.log('📄 Document processed');
+          } else {
+            console.log('ℹ️ No high-confidence insights to save');
           }
           
-          // Process reminders
-          let remindersSaved = 0;
-          for (const reminder of parsed.reminders) {
-            try {
-              // Determine category from related entity or default to "Work"
-              let categoryName = 'Work'; // Default
-              
-              // Try to find category from related entity
-              if (reminder.relatedEntity) {
-                const relatedEntityData = parsed.entities.find(
-                  e => e.entity.toLowerCase() === reminder.relatedEntity?.toLowerCase()
-                );
-                if (relatedEntityData) {
-                  categoryName = relatedEntityData.category;
-                }
-              }
-              
-              // Get or create category
-              const categoryId = await FirebaseService.getOrCreateCategory(categoryName);
-              
-              // Parse datetime string to Firestore Timestamp
-              const reminderDate = new Date(reminder.datetime);
-              const firestoreTimestamp = Timestamp.fromDate(reminderDate);
-              
-              // Save reminder
-              await FirebaseService.saveReminderToCategory(categoryId, {
-                reminder: reminder.title,
-                datetime: firestoreTimestamp,
-                tags: [],
-              });
-              remindersSaved++;
-              console.log(`✅ Reminder saved: ${reminder.title} at ${reminder.datetime}`);
-            } catch (error) {
-              console.error(`❌ Error saving reminder:`, error);
-              // Continue with next reminder
-            }
-          }
+          // Count what was saved
+          const memoriesSaved = safeInsights.filter((i) => i.type === 'memory').length;
+          const remindersSaved = safeInsights.filter((i) => i.type === 'reminder').length;
           
           // Show success message
           Alert.alert(
             'Document Processed',
-            `Successfully processed document:\n\n• ${entitiesSaved} entities saved\n• ${remindersSaved} reminders created`,
+            `Successfully processed document:\n\n• ${memoriesSaved} memories saved\n• ${remindersSaved} reminders created\n\n${filteredOut.length > 0 ? `(${filteredOut.length} low-confidence items ignored)` : ''}`,
             [
               {
                 text: 'OK',

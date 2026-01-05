@@ -3,6 +3,13 @@
  * Analyzes document text to extract structured insights (memories and reminders)
  */
 
+import { analyzeWithAI } from '../services/openAiService';
+import { FirebaseService } from './firebaseService';
+import { normalizeEntityName, normalizeSectionName } from '../utils/entityNormalization';
+import { Timestamp } from 'firebase/firestore';
+import { resolveEntityIdentity, appendAliasesToEntityProfile } from '../utils/entityIdentityGraph';
+import { extractJsonFromAIResponse } from '../utils/jsonExtractor';
+
 export type DocumentInsight = {
   type: 'memory' | 'reminder';
   confidence: number; // 0–1
@@ -18,6 +25,31 @@ export type DocumentAnalysisResult = {
   insights: DocumentInsight[];
 };
 
+export type StructuredEntity = {
+  category: string;
+  entity: string;
+  aliases?: string[];
+  sections: {
+    preferences?: string[];
+    facts?: string[];
+    events?: string[];
+    notes?: string[];
+    [key: string]: string[] | undefined;
+  };
+};
+
+export type StructuredReminder = {
+  title: string;
+  datetime: string;
+  category?: string;
+  relatedEntity?: string;
+};
+
+export type StructuredDocumentAnalysis = {
+  entities: StructuredEntity[];
+  reminders: StructuredReminder[];
+};
+
 const FIXED_CATEGORIES = [
   'Family',
   'Friends',
@@ -28,156 +60,161 @@ const FIXED_CATEGORIES = [
   'Finances',
 ] as const;
 
+// Confidence threshold for accepting insights (CRITICAL: do not lower)
+export const CONFIDENCE_THRESHOLD = 0.75;
+
 /**
  * Analyze document text and extract structured insights
- * @param documentText - The extracted text from the document
+ * @param text - The extracted text from the document
  * @returns Analysis result with insights array
  */
-export async function analyzeDocument(documentText: string): Promise<DocumentAnalysisResult> {
-  const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY;
-
-  if (!OPENAI_API_KEY) {
-    throw new Error('EXPO_PUBLIC_OPENAI_API_KEY is missing from environment variables');
-  }
-
-  if (!documentText || !documentText.trim()) {
+export async function analyzeDocumentText(text: string): Promise<DocumentAnalysisResult> {
+  if (!text || !text.trim()) {
     throw new Error('Document text is empty');
   }
 
   try {
     console.log('🧠 Analyzing document with AI...');
-    console.log('📄 Document length:', documentText.length, 'characters');
+    console.log('📄 Document length:', text.length, 'characters');
 
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4.1-mini',
-        input: [
-          {
-            role: 'system',
-            content: `You are Remi AI, a document intelligence system. Analyze documents and extract structured insights.
+    const prompt = `
+You are Remi, an AI memory extraction engine.
+Your job is to extract structured personal knowledge from documents.
 
-CRITICAL RULES:
-1. Categories MUST be one of: ${FIXED_CATEGORIES.join(', ')}. NEVER create new categories.
-2. Only extract insights with HIGH confidence (≥0.7). Be conservative.
-3. Only create reminders when there is an EXPLICIT date/time mentioned.
-4. Prefer memories over reminders when information is general.
-5. If unsure about anything, omit it rather than guessing.`,
-          },
-          {
-            role: 'user',
-            content: `Analyze this document and extract structured insights:
+RULES:
+- Return ONLY valid JSON with no explanations
+- Extract ONLY high-confidence information
+- If unsure, DO NOT guess
+- Normalize names (remove possessives like "Mom's" → "Mom")
+- Resolve aliases when possible (e.g., "Marissa" might be "Mom")
+- Use existing categories ONLY:
+  Family, Friends, Work, Kids, Activities, Ideas, Finances
+- Prefer entities like real people or companies
+- Dates must be explicit or strongly implied
+- Group related facts under the same entity
 
-${documentText}
-
-Return ONLY valid JSON in this exact format:
+OUTPUT FORMAT (STRICT JSON):
 {
-  "insights": [
+  "entities": [
     {
-      "type": "memory",
-      "confidence": 0.9,
-      "category": "Work",
-      "entity": "OpsPro",
-      "subHeading": "Meetings",
-      "content": "Quarterly review meeting scheduled for Q1"
-    },
+      "category": "Family" | "Friends" | "Work" | "Kids" | "Activities" | "Ideas" | "Finances",
+      "entity": "Mom",
+      "aliases": ["Marissa", "Mother"],
+      "sections": {
+        "preferences": ["likes white wine", "prefers morning meetings"],
+        "facts": ["works at Tech Corp", "lives in San Francisco"],
+        "events": ["birthday on March 15th"],
+        "notes": ["any other information"]
+      }
+    }
+  ],
+  "reminders": [
     {
-      "type": "reminder",
-      "confidence": 0.95,
-      "category": "Work",
-      "entity": "OpsPro",
-      "reminderText": "OpsPro quarterly review",
-      "datetime": "2026-01-08T15:00:00"
+      "title": "Meeting with Mom",
+      "datetime": "2026-03-15T10:00:00",
+      "category": "Family",
+      "relatedEntity": "Mom"
     }
   ]
 }
 
-RULES FOR INSIGHTS:
-- "type": Either "memory" or "reminder"
-- "confidence": Number between 0 and 1. Only include insights with confidence ≥ 0.7
-- "category": MUST be one of: ${FIXED_CATEGORIES.join(', ')}. Use null if unclear.
-- "entity": Person/company name (e.g., "Mom", "OpsPro", "Marissa"). Use null if not about a specific entity.
-- "subHeading": Type of information:
-  * "Preferences" (likes, dislikes, favorites)
-  * "Meetings" (scheduled meetings, appointments)
-  * "Important Info" (medical, critical facts)
-  * "Contracts" (agreements, terms)
-  * "Notes" (general notes, observations)
-  * Other relevant sections
-- "content": The actual information to store (for memories)
-- "reminderText": Title for the reminder (for reminders)
-- "datetime": ISO format "YYYY-MM-DDTHH:mm:ss" (for reminders only, null if no date/time)
+IMPORTANT:
+- Normalize entity names (capitalize first letter, remove possessives)
+- Include all known aliases for each entity
+- Group facts by type (preferences, facts, events, notes)
+- Only include reminders if dates/times are explicit
+- Use ISO datetime format for reminders
 
-MEMORY vs REMINDER:
-- MEMORY: Facts, preferences, information to remember (no specific action/time)
-- REMINDER: Action items with explicit dates/times
+Document text:
+"""
+${text}
+"""
+`;
 
-EXAMPLES:
-- "Mom likes white wine" → memory (Preferences)
-- "Meeting with OpsPro on Jan 8 at 3pm" → reminder (with datetime) + memory (Meetings)
-- "Sarah's birthday is March 15" → memory (Birthday)
-- "Quarterly review scheduled" → memory (Meetings) - no reminder unless date/time specified
+    const response = await analyzeWithAI(prompt);
+    console.log('📝 AI response received, length:', response.length);
 
-Return an empty insights array if no high-confidence insights are found.`,
-          },
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('❌ OpenAI API error:', response.status, errorText);
-      throw new Error(`OpenAI API error: ${response.status} ${response.statusText}`);
-    }
-
-    const json = await response.json();
-    console.log('🔍 Raw document analysis response:', JSON.stringify(json, null, 2));
-
-    // Extract the text content from the first output item (Responses API format)
-    if (!json.output || !Array.isArray(json.output) || json.output.length === 0) {
-      throw new Error('Invalid response structure: missing output array');
-    }
-
-    const firstOutput = json.output[0];
-    if (!firstOutput.content || !Array.isArray(firstOutput.content)) {
-      throw new Error('Invalid response structure: missing content array in output');
-    }
-
-    // Find the object where type === "output_text"
-    const textContent = firstOutput.content.find((item: any) => item.type === 'output_text');
-    if (!textContent || !textContent.text) {
-      throw new Error('Invalid response structure: missing output_text in content');
-    }
-
-    const text = textContent.text.trim();
-    console.log('📝 Extracted text from response:', text.substring(0, 200) + '...');
-
-    // Parse the JSON string
-    let parsedResult: DocumentAnalysisResult;
+    // Parse the JSON string (sanitize Markdown fences if present)
+    let structuredResult: StructuredDocumentAnalysis;
     try {
-      parsedResult = JSON.parse(text);
+      const cleanedResponse = extractJsonFromAIResponse(response);
+      structuredResult = JSON.parse(cleanedResponse);
     } catch (parseError) {
-      console.error('❌ Failed to parse JSON from response. Raw text:', text);
+      console.error('❌ Failed to parse JSON from response. Raw text:', response.substring(0, 500));
       throw new Error(
         `Failed to parse JSON response: ${parseError instanceof Error ? parseError.message : 'Unknown error'}`
       );
     }
 
     // Validate structure
-    if (!parsedResult.insights || !Array.isArray(parsedResult.insights)) {
-      console.warn('⚠️ Invalid insights structure, defaulting to empty array');
-      parsedResult.insights = [];
+    if (!structuredResult.entities || !Array.isArray(structuredResult.entities)) {
+      console.warn('⚠️ Invalid entities structure, defaulting to empty array');
+      structuredResult.entities = [];
     }
+    if (!structuredResult.reminders || !Array.isArray(structuredResult.reminders)) {
+      console.warn('⚠️ Invalid reminders structure, defaulting to empty array');
+      structuredResult.reminders = [];
+    }
+
+    // Convert structured format to insights format for backward compatibility
+    const insights: DocumentInsight[] = [];
+
+    // Convert entities to memory insights
+    for (const entityData of structuredResult.entities) {
+      // Validate category
+      if (!FIXED_CATEGORIES.includes(entityData.category as any)) {
+        console.warn(`⚠️ Invalid category "${entityData.category}", skipping entity`);
+        continue;
+      }
+
+      // Process each section
+      for (const [sectionName, sectionContent] of Object.entries(entityData.sections)) {
+        if (!Array.isArray(sectionContent) || sectionContent.length === 0) {
+          continue;
+        }
+
+        // Create an insight for each piece of content in the section
+        for (const content of sectionContent) {
+          if (!content || !content.trim()) {
+            continue;
+          }
+
+          insights.push({
+            type: 'memory',
+            confidence: 0.85, // High confidence for structured extraction
+            category: entityData.category,
+            entity: entityData.entity,
+            subHeading: sectionName,
+            content: content.trim(),
+            aliases: entityData.aliases || [],
+          } as any); // Add aliases to insight
+        }
+      }
+    }
+
+    // Convert reminders to reminder insights
+    for (const reminder of structuredResult.reminders) {
+      if (!reminder.title || !reminder.datetime) {
+        continue;
+      }
+
+      insights.push({
+        type: 'reminder',
+        confidence: 0.85, // High confidence for structured extraction
+        category: reminder.category || 'Work',
+        reminderText: reminder.title,
+        datetime: reminder.datetime,
+        entity: reminder.relatedEntity,
+      });
+    }
+
+    const parsedResult: DocumentAnalysisResult = { insights };
 
     // Filter and validate insights
     const validatedInsights = parsedResult.insights.filter((insight) => {
-      // Filter by confidence threshold
-      if (!insight.confidence || insight.confidence < 0.7) {
-        console.warn(`⚠️ Insight filtered out due to low confidence: ${insight.confidence}`);
+      // Filter by confidence threshold (CRITICAL: 0.75 minimum)
+      if (!insight.confidence || insight.confidence < CONFIDENCE_THRESHOLD) {
+        console.warn(`⚠️ Insight filtered out due to low confidence: ${insight.confidence} (threshold: ${CONFIDENCE_THRESHOLD})`);
         return false;
       }
 
@@ -230,5 +267,117 @@ Return an empty insights array if no high-confidence insights are found.`,
     console.error('❌ Error analyzing document:', error);
     throw error;
   }
+}
+
+
+/**
+ * Apply document insights by routing them to the appropriate storage systems
+ * @param insights - Array of validated document insights
+ */
+export async function applyDocumentInsights(insights: DocumentInsight[]): Promise<void> {
+  console.log('🧠 AI document analyzed');
+  console.log('🔄 Applying document insights:', insights.length);
+
+  // Apply confidence filter (CRITICAL: double-check before saving)
+  const safeInsights = insights.filter((i) => i.confidence >= CONFIDENCE_THRESHOLD);
+  
+  console.log(`📊 Confidence filtering: ${insights.length} total → ${safeInsights.length} above threshold (${CONFIDENCE_THRESHOLD})`);
+
+  // Log any filtered insights
+  const filteredOut = insights.filter((i) => i.confidence < CONFIDENCE_THRESHOLD);
+  if (filteredOut.length > 0) {
+    console.log(`⚠️ Ignored ${filteredOut.length} low-confidence insights:`, filteredOut.map(i => ({
+      type: i.type,
+      confidence: i.confidence,
+    })));
+  }
+
+  // Process memories first (with entity resolution)
+  for (const insight of safeInsights) {
+    try {
+      if (insight.type === 'memory') {
+        // Validate required fields
+        if (!insight.category || !insight.entity || !insight.subHeading || !insight.content) {
+          console.warn('⚠️ Memory insight missing required fields, skipping:', insight);
+          continue;
+        }
+
+        // Get or create category (DO NOT auto-create new categories)
+        const categoryId = await FirebaseService.getOrCreateCategory(insight.category);
+        console.log(`📁 Category "${insight.category}" resolved:`, categoryId);
+
+        // Normalize entity and section names
+        const normalizedEntity = normalizeEntityName(insight.entity);
+        const normalizedSection = normalizeSectionName(insight.subHeading);
+
+        if (!normalizedEntity) {
+          console.warn('⚠️ Could not normalize entity name, skipping:', insight.entity);
+          continue;
+        }
+
+        // Get aliases from insight (if available)
+        const aliases = (insight as any).aliases || [];
+        
+        // Resolve entity identity using identity graph
+        const resolved = await resolveEntityIdentity(normalizedEntity, categoryId, aliases);
+        
+        // Save to entity profile using resolved entity name
+        await FirebaseService.saveEntityProfileMemory(categoryId, {
+          entity: resolved.entityName,
+          subHeading: normalizedSection,
+          content: insight.content,
+        });
+        
+        console.log(`💾 Memory appended: ${resolved.entityName} → ${normalizedSection} (confidence: ${insight.confidence})`);
+        
+        // Append any new aliases that were discovered
+        if (resolved.aliasesAppended.length > 0) {
+          console.log(`➕ Aliases appended: [${resolved.aliasesAppended.join(', ')}]`);
+        }
+        
+        // If entity was new, append all known aliases
+        if (!resolved.wasExisting && aliases.length > 0) {
+          await appendAliasesToEntityProfile(categoryId, resolved.entityName, aliases);
+        }
+      }
+
+      if (insight.type === 'reminder') {
+        // Validate required fields
+        if (!insight.reminderText || !insight.datetime) {
+          console.warn('⚠️ Reminder insight missing required fields, skipping:', insight);
+          continue;
+        }
+
+        // Determine category from insight or default to "Work"
+        const categoryName = insight.category || 'Work';
+        const categoryId = await FirebaseService.getOrCreateCategory(categoryName);
+        console.log(`📁 Reminder category "${categoryName}" resolved:`, categoryId);
+
+        // Parse datetime string to Firestore Timestamp
+        const reminderDate = new Date(insight.datetime);
+        if (isNaN(reminderDate.getTime())) {
+          console.warn('⚠️ Invalid datetime format, skipping reminder:', insight.datetime);
+          continue;
+        }
+
+        const firestoreTimestamp = Timestamp.fromDate(reminderDate);
+
+        // Save reminder
+        await FirebaseService.saveReminderToCategory(categoryId, {
+          reminder: insight.reminderText,
+          datetime: firestoreTimestamp,
+          tags: [],
+        });
+
+        console.log(`⏰ Reminder created: "${insight.reminderText}" at ${insight.datetime} (confidence: ${insight.confidence})`);
+      }
+    } catch (error) {
+      console.error(`❌ Error applying insight:`, error);
+      console.error(`   Insight:`, JSON.stringify(insight, null, 2));
+      // Continue with next insight (non-destructive)
+    }
+  }
+
+  console.log('✅ Finished applying document insights');
 }
 

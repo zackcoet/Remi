@@ -2,6 +2,7 @@ import { collection, addDoc, updateDoc, deleteDoc, doc, getDoc, getDocs, query, 
 import { db } from '../config/firebaseConfig';
 import { Category, Reminder } from '../types';
 import type { ParsedReminder } from './reminderParser';
+import { normalizeEntityName } from '../utils/entityNormalization';
 
 export class FirebaseService {
   // Categories
@@ -316,10 +317,8 @@ export class FirebaseService {
       const bucketName = categoryDocSnap.data()?.name || 'Unknown';
       console.log('📦 BUCKET CHOSEN:', bucketName);
       
-      // Normalize entity name
-      const normalizedEntity = memoryData.entity 
-        ? memoryData.entity.trim().charAt(0).toUpperCase() + memoryData.entity.trim().slice(1).toLowerCase()
-        : null;
+      // Normalize entity name (use normalizeEntityName for consistency)
+      const normalizedEntity = normalizeEntityName(memoryData.entity);
       
       // TEMPORARY LOG: Entity resolved
       console.log('👤 ENTITY RESOLVED:', normalizedEntity || 'null');
@@ -466,6 +465,7 @@ export class FirebaseService {
           title: normalizedEntity,
           isProfile: true,
           sections: sections,
+          aliases: [], // Initialize aliases array
           createdAt: serverTimestamp(), // Top-level field - OK to use serverTimestamp()
           updatedAt: serverTimestamp(), // Top-level field - OK to use serverTimestamp()
         };
@@ -637,6 +637,58 @@ export class FirebaseService {
    * @param sectionName - The section name to delete
    * @returns Promise<void>
    */
+  /**
+   * Update entity aliases in an existing profile
+   * @param categoryId - The category document ID
+   * @param entityName - The normalized entity name
+   * @param newAliases - Array of new aliases to add (will be normalized and deduplicated)
+   */
+  static async updateEntityAliases(
+    categoryId: string,
+    entityName: string,
+    newAliases: string[]
+  ): Promise<void> {
+    try {
+      const memoriesRef = collection(db, 'categories', categoryId, 'memories');
+      
+      // Find existing entity profile
+      const entityQuery = query(
+        memoriesRef,
+        where('entity', '==', entityName),
+        where('isProfile', '==', true)
+      );
+      const existingProfileSnapshot = await getDocs(entityQuery);
+      
+      if (existingProfileSnapshot.empty) {
+        console.warn(`⚠️ Entity profile not found for alias update: ${entityName}`);
+        return;
+      }
+      
+      const existingProfile = existingProfileSnapshot.docs[0];
+      const existingData = existingProfile.data();
+      const existingAliases = existingData.aliases || [];
+      
+      // Normalize and deduplicate new aliases
+      const normalizedNewAliases = newAliases
+        .map(alias => normalizeEntityName(alias))
+        .filter((alias): alias is string => alias !== null && alias !== entityName);
+      
+      // Merge with existing aliases (deduplicate)
+      const allAliases = [...new Set([...existingAliases, ...normalizedNewAliases])];
+      
+      if (allAliases.length > existingAliases.length) {
+        await updateDoc(existingProfile.ref, {
+          aliases: allAliases,
+          updatedAt: serverTimestamp(),
+        });
+        console.log(`✅ Entity aliases updated: ${entityName} → [${allAliases.join(', ')}]`);
+      }
+    } catch (error) {
+      console.error('❌ Error updating entity aliases:', error);
+      // Non-critical, don't throw
+    }
+  }
+
   static async deleteProfileSection(
     categoryId: string,
     profileId: string,
