@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 
 import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import { Note, Reminder } from '../types';
@@ -17,12 +17,18 @@ import NoteCard from '../components/NoteCard';
 import ReminderCard from '../components/ReminderCard';
 import DropdownMenu from '../components/DropdownMenu';
 import { useApp } from '../context/AppContext';
+import { fetchAllCategoryReminders, ReminderListItem } from '../services/reminderStorage';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../config/firebaseConfig';
+import { NotificationService } from '../services/notificationService';
 
 const HomeScreen = () => {
   const navigation = useNavigation();
-  const { notes, reminders, isLoading, deleteNote, toggleReminderComplete } = useApp();
+  const { notes, isLoading: contextLoading, deleteNote, toggleReminderComplete } = useApp();
   const insets = useSafeAreaInsets();
   const [menuVisible, setMenuVisible] = useState(false);
+  const [todayReminders, setTodayReminders] = useState<Reminder[]>([]);
+  const [loadingReminders, setLoadingReminders] = useState(true);
 
   const handleCapturePress = () => {
     // Navigate to set reminder screen
@@ -37,16 +43,107 @@ const HomeScreen = () => {
     } as never);
   };
 
-  // Get reminders due today
-  const getTodayReminders = () => {
-    const today = new Date().toISOString().split('T')[0];
-    return reminders
-      .filter(reminder => reminder.date === today && reminder.status === 'pending')
-      .sort((a, b) => a.time.localeCompare(b.time));
+  // Convert ReminderListItem to Reminder format for ReminderCard
+  const convertReminderListItem = (item: ReminderListItem): Reminder & { categoryId: string } => {
+    const datetime = item.datetime || new Date();
+    const dateStr = datetime.toISOString().split('T')[0];
+    const timeStr = datetime.toTimeString().slice(0, 5); // HH:mm format
+    
+    return {
+      id: item.id,
+      title: item.reminder,
+      categoryId: item.categoryId,
+      categoryName: item.categoryName,
+      date: dateStr,
+      time: timeStr,
+      repeat: 'none',
+      earlyReminder: false,
+      earlyReminderMinutes: 0,
+      status: item.status as 'pending' | 'done',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
   };
 
-  const todayReminders = getTodayReminders();
+  // Toggle reminder completion status
+  const handleToggleReminderComplete = async (reminderId: string) => {
+    try {
+      // Find the reminder in today's list
+      const reminder = todayReminders.find(r => r.id === reminderId);
+      if (!reminder) return;
+
+      const newStatus = reminder.status === 'pending' ? 'done' : 'pending';
+      
+      // Update in Firestore
+      const reminderRef = doc(db, 'categories', reminder.categoryId, 'reminders', reminderId);
+      await updateDoc(reminderRef, {
+        status: newStatus,
+        updatedAt: new Date(),
+        ...(newStatus === 'done' ? { completedAt: new Date() } : { completedAt: null }),
+      });
+
+      // If marking as completed, cancel notifications
+      if (newStatus === 'done') {
+        await NotificationService.cancelReminderNotifications(reminderId);
+      }
+
+      // Reload today's reminders
+      await loadTodayReminders();
+    } catch (error) {
+      console.error('Error toggling reminder completion:', error);
+    }
+  };
+
+  // Load reminders from Firestore
+  const loadTodayReminders = useCallback(async () => {
+    try {
+      setLoadingReminders(true);
+      const allReminders = await fetchAllCategoryReminders();
+      
+      // Filter for today's reminders
+      const now = new Date();
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const todayEnd = new Date(todayStart);
+      todayEnd.setHours(23, 59, 59, 999);
+      
+      const todayItems = allReminders.filter(item => {
+        if (item.status !== 'pending' && item.status) return false;
+        if (!item.datetime) return false;
+        
+        const reminderDate = item.datetime;
+        return reminderDate >= todayStart && reminderDate <= todayEnd;
+      });
+      
+      // Sort by datetime (soonest first)
+      todayItems.sort((a, b) => {
+        if (!a.datetime || !b.datetime) return 0;
+        return a.datetime.getTime() - b.datetime.getTime();
+      });
+      
+      // Convert to Reminder format
+      const convertedReminders = todayItems.map(convertReminderListItem);
+      setTodayReminders(convertedReminders);
+    } catch (error) {
+      console.error('Error loading today reminders:', error);
+      setTodayReminders([]);
+    } finally {
+      setLoadingReminders(false);
+    }
+  }, []);
+
+  // Load reminders on mount and when screen gains focus
+  useEffect(() => {
+    loadTodayReminders();
+  }, [loadTodayReminders]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadTodayReminders();
+    }, [loadTodayReminders])
+  );
+
   const recentNotes = notes.slice(0, 3);
+  const isLoading = contextLoading || loadingReminders;
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -107,7 +204,7 @@ const HomeScreen = () => {
             <ReminderCard 
               key={reminder.id} 
               reminder={reminder} 
-              onToggleComplete={toggleReminderComplete}
+              onToggleComplete={handleToggleReminderComplete}
             />
           ))
         ) : (

@@ -14,6 +14,10 @@ export interface UserSettings {
   };
   notifications: {
     enabled: boolean;
+    dailyBrief: {
+      enabled: boolean;
+      time: string; // HH:mm format, e.g., "09:00"
+    };
   };
   dataSync: {
     syncSource: 'local' | 'firebase' | 'google';
@@ -33,6 +37,10 @@ const defaultSettings: UserSettings = {
   },
   notifications: {
     enabled: true,
+    dailyBrief: {
+      enabled: true,
+      time: '09:00', // Default 9:00 AM
+    },
   },
   dataSync: {
     syncSource: 'local',

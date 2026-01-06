@@ -14,6 +14,7 @@ import { auth } from './src/config/firebaseConfig';
 import { Colors } from './src/constants/colors';
 import { NotificationService } from './src/services/notificationService';
 import { testOpenAiConnection } from './src/services/openAiService';
+import { initializeDailyBrief } from './src/services/dailyBriefScheduler';
 
 export default function App() {
   // TEMPORARY: Bypass Firebase authentication
@@ -40,21 +41,34 @@ export default function App() {
 
     // Set up notification handlers
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-      }),
+      handleNotification: async (notification) => {
+        // Daily Brief notifications are silent and calm
+        const isDailyBrief = notification.request.content.data?.type === 'daily_brief';
+        
+        return {
+          shouldShowAlert: true,
+          shouldPlaySound: !isDailyBrief, // No sound for Daily Brief
+          shouldSetBadge: !isDailyBrief, // No badge for Daily Brief
+        };
+      },
     });
 
     // Set up notification listeners
     const notificationListeners = NotificationService.setupNotificationListeners(
-      (notification) => {
+      async (notification) => {
         console.log('Notification received:', notification);
+        
+        // Handle Daily Brief notification
+        if (notification.request.content.data?.type === 'daily_brief') {
+          // Mark as sent and reschedule for tomorrow
+          const { markDailyBriefSent } = await import('./src/services/dailyBriefScheduler');
+          await markDailyBriefSent();
+        }
       },
       (response) => {
         console.log('Notification tapped:', response);
-        // You can navigate to reminders screen here if needed
+        // Daily Brief notifications open the Home screen (default behavior)
+        // No special navigation needed
       }
     );
 
@@ -69,6 +83,9 @@ export default function App() {
       }
     };
     runTest();
+
+    // Initialize Daily Brief scheduling
+    initializeDailyBrief();
 
     return () => {
       // Only unsubscribe from auth if not bypassing

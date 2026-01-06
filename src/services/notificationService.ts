@@ -314,6 +314,93 @@ export class NotificationService {
       console.error('Error clearing badge:', error);
     }
   }
+
+  /**
+   * Schedule Daily Brief notification
+   * @param time - Time in HH:mm format (e.g., "09:00")
+   * @param content - The notification content text
+   */
+  static async scheduleDailyBrief(time: string, content: string): Promise<string | null> {
+    try {
+      const hasPermission = await this.requestPermissions();
+      if (!hasPermission) {
+        console.warn('Notification permissions not granted for Daily Brief');
+        return null;
+      }
+
+      // Parse time (HH:mm format)
+      const [hours, minutes] = time.split(':').map(Number);
+      
+      // Cancel any existing Daily Brief notifications first
+      await this.cancelDailyBrief();
+
+      // Schedule for today at the specified time
+      const now = new Date();
+      const scheduledTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0);
+      
+      // If time has already passed today, schedule for tomorrow
+      if (scheduledTime < now) {
+        scheduledTime.setDate(scheduledTime.getDate() + 1);
+      }
+
+      // Schedule the notification (non-repeating - we reschedule each day with fresh content)
+      const notificationId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Remi',
+          body: content,
+          data: {
+            type: 'daily_brief',
+          },
+          sound: false, // No sound for calm notification
+          priority: Notifications.AndroidNotificationPriority.DEFAULT,
+        },
+        trigger: {
+          date: scheduledTime,
+        },
+      });
+
+      console.log('✅ Daily Brief scheduled for', scheduledTime.toLocaleString());
+      return notificationId;
+    } catch (error) {
+      console.error('❌ Error scheduling Daily Brief:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Cancel all Daily Brief notifications
+   */
+  static async cancelDailyBrief(): Promise<void> {
+    try {
+      const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+      
+      for (const notification of scheduledNotifications) {
+        if (notification.content.data?.type === 'daily_brief') {
+          await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+        }
+      }
+      
+      console.log('✅ Daily Brief notifications cancelled');
+    } catch (error) {
+      console.error('❌ Error canceling Daily Brief:', error);
+    }
+  }
+
+  /**
+   * Reschedule Daily Brief with new content (called daily)
+   * This ensures content is fresh each day
+   */
+  static async rescheduleDailyBrief(time: string, content: string): Promise<void> {
+    try {
+      // Cancel existing
+      await this.cancelDailyBrief();
+      
+      // Schedule new one
+      await this.scheduleDailyBrief(time, content);
+    } catch (error) {
+      console.error('❌ Error rescheduling Daily Brief:', error);
+    }
+  }
 }
 
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -19,10 +19,60 @@ import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import SettingsDropdown from '../components/SettingsDropdown';
 import { NotificationService } from '../services/notificationService';
 import { StorageService } from '../services/storageService';
+import { SettingsService } from '../services/settingsService';
+import { updateDailyBriefSettings } from '../services/dailyBriefScheduler';
+import { Switch, TextInput } from 'react-native';
 
 const ProfileScreen = () => {
   const navigation = useNavigation();
   const [isLoading, setIsLoading] = useState(false);
+  const [dailyBriefEnabled, setDailyBriefEnabled] = useState(true);
+  const [dailyBriefTime, setDailyBriefTime] = useState('09:00');
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+
+  // Load Daily Brief settings
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const settings = await SettingsService.loadSettings();
+        setDailyBriefEnabled(settings.notifications.dailyBrief.enabled);
+        setDailyBriefTime(settings.notifications.dailyBrief.time);
+        setSettingsLoaded(true);
+      } catch (error) {
+        console.error('Error loading Daily Brief settings:', error);
+        setSettingsLoaded(true);
+      }
+    };
+    loadSettings();
+  }, []);
+
+  const handleDailyBriefToggle = async (value: boolean) => {
+    try {
+      setDailyBriefEnabled(value);
+      await updateDailyBriefSettings(value, dailyBriefTime);
+    } catch (error) {
+      console.error('Error updating Daily Brief toggle:', error);
+      // Revert on error
+      setDailyBriefEnabled(!value);
+    }
+  };
+
+  const handleTimeChange = async (time: string) => {
+    // Validate time format (HH:mm)
+    const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+    if (!timeRegex.test(time)) {
+      return; // Invalid format, don't update
+    }
+
+    try {
+      setDailyBriefTime(time);
+      if (dailyBriefEnabled) {
+        await updateDailyBriefSettings(true, time);
+      }
+    } catch (error) {
+      console.error('Error updating Daily Brief time:', error);
+    }
+  };
 
   const handleDeleteProfile = () => {
     Alert.alert(
@@ -181,6 +231,44 @@ const ProfileScreen = () => {
 
         {/* Settings Sections */}
         <View style={styles.settingsContainer}>
+          {/* Daily Brief */}
+          <SettingsDropdown title="Daily Brief" icon="notifications-outline">
+            <View style={styles.sectionContent}>
+              <View style={styles.toggleItem}>
+                <View style={styles.toggleInfo}>
+                  <Text style={styles.toggleLabel}>Enable Daily Brief</Text>
+                  <Text style={styles.toggleDescription}>
+                    Receive one calm notification per day with your most important reminders and upcoming birthdays.
+                  </Text>
+                </View>
+                <Switch
+                  value={dailyBriefEnabled}
+                  onValueChange={handleDailyBriefToggle}
+                  trackColor={{ false: Colors.border, true: Colors.primary }}
+                  thumbColor={Colors.white}
+                />
+              </View>
+              
+              {dailyBriefEnabled && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>Delivery Time</Text>
+                  <TextInput
+                    style={styles.timeInput}
+                    value={dailyBriefTime}
+                    onChangeText={handleTimeChange}
+                    placeholder="09:00"
+                    placeholderTextColor={Colors.textLight}
+                    keyboardType="numeric"
+                    maxLength={5}
+                  />
+                  <Text style={styles.inputHelper}>
+                    Set the time you'd like to receive your Daily Brief (24-hour format)
+                  </Text>
+                </View>
+              )}
+            </View>
+          </SettingsDropdown>
+
           {/* Privacy & Security */}
           <SettingsDropdown title="Privacy & Security" icon="shield-outline">
             <View style={styles.sectionContent}>
@@ -405,6 +493,22 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: Spacing.md,
+  },
+  timeInput: {
+    backgroundColor: Colors.white,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    ...Typography.body,
+    color: Colors.textPrimary,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: Spacing.xs,
+  },
+  inputHelper: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontSize: 12,
   },
 });
 

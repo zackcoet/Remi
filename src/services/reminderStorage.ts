@@ -10,6 +10,7 @@ export type ReminderListItem = {
   status: string;
   tags: string[];
   categoryColor?: string;
+  source?: 'manual' | 'calendar_import' | 'gmail_import';
 };
 
 export async function fetchAllCategoryReminders(): Promise<ReminderListItem[]> {
@@ -53,6 +54,7 @@ export async function fetchAllCategoryReminders(): Promise<ReminderListItem[]> {
         datetime: datetime,
         status: r.status ?? "pending",
         tags: r.tags ?? [],
+        source: r.source || undefined,
       });
     }
   }
