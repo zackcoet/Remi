@@ -28,13 +28,42 @@ export default function RemindersScreen() {
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
 
-  // Group reminders by category (only pending reminders)
+  // Group reminders by category (only pending reminders within 3 months)
   const groupedReminders = useMemo<ReminderCategoryGroup[]>(() => {
     const map = new Map<string, ReminderCategoryGroup>();
 
-    // Filter to only pending reminders
-    const pendingReminders = reminders.filter(r => r.status === "pending" || !r.status);
+    // Calculate 3 months from today
+    const today = new Date();
+    today.setHours(0, 0, 0, 0); // Start of today
+    const threeMonthsFromNow = new Date();
+    threeMonthsFromNow.setMonth(threeMonthsFromNow.getMonth() + 3);
+    threeMonthsFromNow.setHours(23, 59, 59, 999); // End of target date
 
+    // Filter to only pending reminders within 3 months
+    const pendingReminders = reminders.filter(r => {
+      // Only show pending reminders
+      if (r.status !== "pending" && r.status) {
+        return false;
+      }
+
+      // Filter by date: only show reminders within 3 months
+      if (!r.datetime) {
+        return false; // Skip reminders without datetime
+      }
+
+      const reminderDate = new Date(r.datetime);
+      return reminderDate >= today && reminderDate <= threeMonthsFromNow;
+    });
+
+    // Sort all reminders chronologically (soonest first)
+    pendingReminders.sort((a, b) => {
+      if (!a.datetime && !b.datetime) return 0;
+      if (!a.datetime) return 1;
+      if (!b.datetime) return -1;
+      return a.datetime.getTime() - b.datetime.getTime(); // Ascending (soonest first)
+    });
+
+    // Group by category
     for (const r of pendingReminders) {
       const key = r.categoryId;
       const existing = map.get(key);
@@ -52,7 +81,19 @@ export default function RemindersScreen() {
       }
     }
 
-    return Array.from(map.values());
+    // Sort categories by earliest reminder date (soonest first)
+    const sortedGroups = Array.from(map.values()).sort((a, b) => {
+      const aEarliest = a.reminders[0]?.datetime;
+      const bEarliest = b.reminders[0]?.datetime;
+      
+      if (!aEarliest && !bEarliest) return 0;
+      if (!aEarliest) return 1;
+      if (!bEarliest) return -1;
+      
+      return aEarliest.getTime() - bEarliest.getTime(); // Ascending (soonest first)
+    });
+
+    return sortedGroups;
   }, [reminders]);
 
   // Load reminders function

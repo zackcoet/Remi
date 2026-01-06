@@ -18,6 +18,9 @@ import EditEntryScreen from '../screens/EditEntryScreen';
 import EditSectionScreen from '../screens/EditSectionScreen';
 import UploadImportScreen from '../screens/UploadImportScreen';
 import EmailPreviewScreen from '../screens/EmailPreviewScreen';
+import ImportContactsScreen from '../screens/ImportContactsScreen';
+import ImportContactsPreviewScreen from '../screens/ImportContactsPreviewScreen';
+import ImportCalendarScreen from '../screens/ImportCalendarScreen';
 import CreateCategoryScreen from '../screens/CreateCategoryScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
@@ -192,14 +195,38 @@ const AppNavigator = () => {
             presentation: 'card',
           }}
         />
-        <Stack.Screen 
-          name="EmailPreview" 
-          component={EmailPreviewScreen} 
-          options={{ 
-            headerShown: false,
-            presentation: 'card',
-          }}
-        />
+                <Stack.Screen
+                  name="EmailPreview"
+                  component={EmailPreviewScreen}
+                  options={{
+                    headerShown: false,
+                    presentation: 'card',
+                  }}
+                />
+                <Stack.Screen
+                  name="ImportContacts"
+                  component={ImportContactsScreen}
+                  options={{
+                    headerShown: false,
+                    presentation: 'card',
+                  }}
+                />
+                <Stack.Screen
+                  name="ImportContactsPreview"
+                  component={ImportContactsPreviewScreen}
+                  options={{
+                    headerShown: false,
+                    presentation: 'card',
+                  }}
+                />
+                <Stack.Screen
+                  name="ImportCalendar"
+                  component={ImportCalendarScreen}
+                  options={{
+                    headerShown: false,
+                    presentation: 'card',
+                  }}
+                />
         <Stack.Screen 
           name="CreateCategory" 
           component={CreateCategoryScreen} 

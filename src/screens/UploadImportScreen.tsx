@@ -51,7 +51,7 @@ const importServices: ImportService[] = [
     id: 'calendar',
     name: 'Calendar',
     icon: 'calendar-outline',
-    description: 'Upload exported data',
+    description: 'Import events and reminders from your calendar',
     emoji: '📅',
   },
   {
@@ -85,6 +85,18 @@ export default function UploadImportScreen() {
     // Gmail and Outlook are temporarily disabled
     if (source === 'gmail' || source === 'outlook') {
       Alert.alert('Coming Soon', `${service.name} import is coming soon.`);
+      return;
+    }
+    
+    // Handle Contacts import
+    if (service.id === 'contacts') {
+      navigation.navigate('ImportContacts' as never);
+      return;
+    }
+    
+    // Handle Calendar import
+    if (service.id === 'calendar') {
+      navigation.navigate('ImportCalendar' as never);
       return;
     }
     
@@ -348,8 +360,8 @@ export default function UploadImportScreen() {
         <View style={styles.servicesList}>
           {importServices.map((service) => {
             const source = service.id as ImportSource;
-            // Only Documents is enabled; Gmail and Outlook are disabled
-            const isEnabled = source === 'documents';
+            // Documents, Contacts, and Calendar are enabled; Gmail and Outlook are disabled
+            const isEnabled = source === 'documents' || service.id === 'contacts' || service.id === 'calendar';
             const isDisabled = source === 'gmail' || source === 'outlook';
             const isUploading = uploading === service.id;
 
@@ -371,7 +383,9 @@ export default function UploadImportScreen() {
                 </View>
                 <View style={styles.serviceContent}>
                   <Text style={styles.serviceName}>{service.name}</Text>
-                  <Text style={styles.serviceDescription}>{service.description}</Text>
+                  <Text style={styles.serviceDescription}>
+                    {service.id === 'contacts' ? 'Bring people from your phone into Remi' : service.description}
+                  </Text>
                 </View>
                 {isUploading ? (
                   <ActivityIndicator size="small" color={Colors.primary} />

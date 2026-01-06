@@ -54,6 +54,17 @@ export interface CaptureMode {
   isRecording?: boolean;
 }
 
+export interface Contact {
+  id: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  type: 'self' | 'person';
+  source: 'device_import' | 'manual';
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface AppState {
   notes: Note[];
   reminders: Reminder[];

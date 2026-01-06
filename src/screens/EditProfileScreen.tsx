@@ -6,6 +6,9 @@ import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
 import { FirebaseService } from '../services/firebaseService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebaseConfig';
+import { ContactsService } from '../services/contactsService';
+import { Contact } from '../types';
+import { normalizeEntityName } from '../utils/entityNormalization';
 import AddSectionModal from './AddSectionModal';
 
 interface EditProfileScreenParams {
@@ -27,6 +30,7 @@ export default function EditProfileScreen() {
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null); // Track which entry/section is being deleted
   const [showAddSectionModal, setShowAddSectionModal] = useState(false);
+  const [linkedContact, setLinkedContact] = useState<Contact | null>(null);
 
   console.log("✏️ Editing profile:", entity);
   console.log("   - Profile ID:", profileId);
@@ -36,15 +40,17 @@ export default function EditProfileScreen() {
   // Load initial data
   useEffect(() => {
     loadProfileData();
-  }, [profileId, categoryId]);
+    loadLinkedContact();
+  }, [profileId, categoryId, entity]);
 
   // Refresh sections when screen comes into focus (e.g., returning from EditEntry)
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       loadProfileData();
+      loadLinkedContact();
     });
     return unsubscribe;
-  }, [navigation, profileId, categoryId]);
+  }, [navigation, profileId, categoryId, entity]);
 
   const loadProfileData = async () => {
     try {
@@ -61,6 +67,29 @@ export default function EditProfileScreen() {
       Alert.alert('Error', 'Failed to load profile data');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadLinkedContact = async () => {
+    try {
+      if (!entity) {
+        setLinkedContact(null);
+        return;
+      }
+
+      // Try to find contact by name match (safe fallback)
+      const normalizedEntityName = normalizeEntityName(entity);
+      if (!normalizedEntityName) {
+        setLinkedContact(null);
+        return;
+      }
+
+      const contact = await ContactsService.findContactByName(normalizedEntityName);
+      setLinkedContact(contact);
+    } catch (error) {
+      console.error('❌ Error loading linked contact:', error);
+      // Non-critical error, just don't show contact info
+      setLinkedContact(null);
     }
   };
 
@@ -159,6 +188,27 @@ export default function EditProfileScreen() {
 
       {/* Profile Content */}
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Contact Info Section (if linked contact exists) */}
+        {linkedContact && (linkedContact.phone || linkedContact.email) && (
+          <View style={styles.contactInfoContainer}>
+            <Text style={styles.contactInfoTitle}>Contact Info</Text>
+            <View style={styles.contactInfoContent}>
+              {linkedContact.phone && (
+                <View style={styles.contactInfoRow}>
+                  <Ionicons name="call-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                  <Text style={styles.contactInfoText}>{linkedContact.phone}</Text>
+                </View>
+              )}
+              {linkedContact.email && (
+                <View style={styles.contactInfoRow}>
+                  <Ionicons name="mail-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                  <Text style={styles.contactInfoText}>{linkedContact.email}</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+
         {sections && Object.keys(sections).length > 0 ? (
           Object.entries(sections).map(([sectionName, entries]) => (
             <View key={sectionName} style={styles.sectionContainer}>
@@ -322,6 +372,34 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
     fontStyle: 'italic',
     paddingLeft: Spacing.sm,
+  },
+  contactInfoContainer: {
+    marginBottom: Spacing.xl,
+    paddingBottom: Spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  contactInfoTitle: {
+    ...Typography.h3,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+    marginBottom: Spacing.md,
+  },
+  contactInfoContent: {
+    gap: Spacing.sm,
+  },
+  contactInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+  },
+  contactInfoIcon: {
+    marginRight: Spacing.sm,
+  },
+  contactInfoText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    flex: 1,
   },
 });
 

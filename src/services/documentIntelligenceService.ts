@@ -9,6 +9,7 @@ import { normalizeEntityName, normalizeSectionName } from '../utils/entityNormal
 import { Timestamp } from 'firebase/firestore';
 import { resolveEntityIdentity, appendAliasesToEntityProfile } from '../utils/entityIdentityGraph';
 import { extractJsonFromAIResponse } from '../utils/jsonExtractor';
+import { ContactsService } from './contactsService';
 
 export type DocumentInsight = {
   type: 'memory' | 'reminder';
@@ -129,6 +130,11 @@ Document text:
 """
 ${text}
 """
+
+IMPORTANT - SELF IDENTITY:
+- If the document contains information about the user (resume, personal notes, etc.),
+  detect the user's name and mark it appropriately.
+- Use the "self" contact type if a self-contact exists and matches detected names.
 `;
 
     const response = await analyzeWithAI(prompt);
@@ -318,6 +324,14 @@ export async function applyDocumentInsights(insights: DocumentInsight[]): Promis
         // Get aliases from insight (if available)
         const aliases = (insight as any).aliases || [];
         
+        // Check if entity matches self contact
+        const selfContact = await ContactsService.getSelfContact();
+        const normalizedSelfName = selfContact ? normalizeEntityName(selfContact.name) : null;
+        const isSelf = normalizedSelfName && normalizedEntity === normalizedSelfName;
+        
+        // Check if entity matches any contact (for identity resolution)
+        const matchingContact = await ContactsService.findContactByName(normalizedEntity);
+        
         // Resolve entity identity using identity graph
         const resolved = await resolveEntityIdentity(normalizedEntity, categoryId, aliases);
         
@@ -329,6 +343,11 @@ export async function applyDocumentInsights(insights: DocumentInsight[]): Promis
         });
         
         console.log(`💾 Memory appended: ${resolved.entityName} → ${normalizedSection} (confidence: ${insight.confidence})`);
+        if (isSelf) {
+          console.log(`👤 Memory stored under self identity`);
+        } else if (matchingContact) {
+          console.log(`📇 Memory linked to contact: ${matchingContact.name}`);
+        }
         
         // Append any new aliases that were discovered
         if (resolved.aliasesAppended.length > 0) {

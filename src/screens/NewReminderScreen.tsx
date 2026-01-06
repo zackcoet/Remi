@@ -85,6 +85,15 @@ export default function NewReminderScreen() {
         try {
           // Use entity profile system if we have an entity
           if (normalizedEntity) {
+            // Check if entity matches self contact
+            const { ContactsService } = await import('../services/contactsService');
+            const selfContact = await ContactsService.getSelfContact();
+            const normalizedSelfName = selfContact ? normalizeEntityName(selfContact.name) : null;
+            const isSelf = normalizedSelfName && normalizedEntity === normalizedSelfName;
+            
+            // Check if entity matches any contact (for identity resolution)
+            const matchingContact = await ContactsService.findContactByName(normalizedEntity);
+            
             // Resolve entity identity using identity graph
             const { resolveEntityIdentity, appendAliasesToEntityProfile } = await import('../utils/entityIdentityGraph');
             const resolved = await resolveEntityIdentity(normalizedEntity, categoryId, []);
@@ -95,6 +104,12 @@ export default function NewReminderScreen() {
               content: parsed.memory.content,
             });
             console.log("✅ Entity profile memory saved with ID:", memoryDocId);
+            
+            if (isSelf) {
+              console.log("👤 Memory stored under self identity");
+            } else if (matchingContact) {
+              console.log(`📇 Memory linked to contact: ${matchingContact.name}`);
+            }
             
             // Append any aliases that were discovered
             if (resolved.aliasesAppended.length > 0) {
