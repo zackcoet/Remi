@@ -572,6 +572,64 @@ export class FirebaseService {
   }
 
   /**
+   * Toggle pin status of a specific entry in an entity profile section
+   * @param categoryId - The category document ID
+   * @param profileId - The profile document ID
+   * @param sectionName - The section name
+   * @param entryIndex - The index of the entry in the section array
+   * @param pinned - The new pinned status
+   * @returns Promise<void>
+   */
+  static async toggleEntryPin(
+    categoryId: string,
+    profileId: string,
+    sectionName: string,
+    entryIndex: number,
+    pinned: boolean
+  ): Promise<void> {
+    try {
+      console.log('📌 toggleEntryPin called:', { categoryId, profileId, sectionName, entryIndex, pinned });
+      
+      const profileRef = doc(db, 'categories', categoryId, 'memories', profileId);
+      const profileDoc = await getDoc(profileRef);
+      
+      if (!profileDoc.exists()) {
+        throw new Error('Profile not found');
+      }
+      
+      const profileData = profileDoc.data();
+      const sections = { ...(profileData.sections || {}) };
+      
+      // Ensure section exists and is an array
+      if (!sections[sectionName] || !Array.isArray(sections[sectionName])) {
+        throw new Error(`Section ${sectionName} not found or is not an array`);
+      }
+      
+      // Validate entry index
+      if (entryIndex < 0 || entryIndex >= sections[sectionName].length) {
+        throw new Error(`Invalid entry index: ${entryIndex}`);
+      }
+      
+      // Update the entry's pinned status
+      sections[sectionName][entryIndex] = {
+        ...sections[sectionName][entryIndex],
+        pinned: pinned,
+      };
+      
+      // Update the document
+      await updateDoc(profileRef, {
+        sections: sections,
+        updatedAt: serverTimestamp(),
+      });
+      
+      console.log('✅ Entry pin status updated successfully');
+    } catch (error) {
+      console.error('❌ Error toggling entry pin:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Delete a specific entry from an entity profile section
    * @param categoryId - The category document ID
    * @param profileId - The profile document ID

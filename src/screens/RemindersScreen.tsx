@@ -18,6 +18,13 @@ type ReminderCategoryGroup = {
   reminders: ReminderListItem[];
 };
 
+type TimeHorizonGroup = {
+  horizon: 'today' | 'thisWeek' | 'later';
+  title: string;
+  reminders: ReminderListItem[];
+  isBackground?: boolean; // For imported reminders
+};
+
 export default function RemindersScreen() {
   const navigation = useNavigation();
   const { addCategory } = useApp();
@@ -26,74 +33,122 @@ export default function RemindersScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showActionModal, setShowActionModal] = useState(false);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const [expandedHorizons, setExpandedHorizons] = useState<Record<string, boolean>>({
+    today: true,
+    thisWeek: true,
+    later: false, // Collapsed by default
+  });
 
-  // Group reminders by category (only pending reminders within 3 months)
-  const groupedReminders = useMemo<ReminderCategoryGroup[]>(() => {
-    const map = new Map<string, ReminderCategoryGroup>();
-
-    // Calculate 3 months from today
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // Start of today
-    const threeMonthsFromNow = new Date();
-    threeMonthsFromNow.setMonth(threeMonthsFromNow.getMonth() + 3);
-    threeMonthsFromNow.setHours(23, 59, 59, 999); // End of target date
+  // Group reminders by time horizon (Today, This Week, Later)
+  const groupedByHorizon = useMemo<TimeHorizonGroup[]>(() => {
+    const now = new Date();
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    
+    const endOfToday = new Date(today);
+    endOfToday.setHours(23, 59, 59, 999);
+    
+    const endOfWeek = new Date(today);
+    endOfWeek.setDate(today.getDate() + 7);
+    endOfWeek.setHours(23, 59, 59, 999);
+    
+    const threeMonthsFromNow = new Date(today);
+    threeMonthsFromNow.setMonth(today.getMonth() + 3);
+    threeMonthsFromNow.setHours(23, 59, 59, 999);
 
     // Filter to only pending reminders within 3 months
     const pendingReminders = reminders.filter(r => {
-      // Only show pending reminders
       if (r.status !== "pending" && r.status) {
         return false;
       }
-
-      // Filter by date: only show reminders within 3 months
       if (!r.datetime) {
-        return false; // Skip reminders without datetime
+        return false;
       }
-
       const reminderDate = new Date(r.datetime);
       return reminderDate >= today && reminderDate <= threeMonthsFromNow;
     });
 
-    // Sort all reminders chronologically (soonest first)
+    // Sort chronologically (soonest first)
     pendingReminders.sort((a, b) => {
       if (!a.datetime && !b.datetime) return 0;
       if (!a.datetime) return 1;
       if (!b.datetime) return -1;
-      return a.datetime.getTime() - b.datetime.getTime(); // Ascending (soonest first)
+      return a.datetime.getTime() - b.datetime.getTime();
     });
 
-    // Group by category
-    for (const r of pendingReminders) {
-      const key = r.categoryId;
-      const existing = map.get(key);
-      const color = r.categoryColor ?? Colors.primary;
+    // Group by time horizon
+    const todayReminders: ReminderListItem[] = [];
+    const thisWeekReminders: ReminderListItem[] = [];
+    const laterReminders: ReminderListItem[] = [];
 
-      if (!existing) {
-        map.set(key, {
-          categoryId: r.categoryId,
-          categoryName: r.categoryName,
-          categoryColor: color,
-          reminders: [r],
-        });
+    pendingReminders.forEach(r => {
+      if (!r.datetime) return;
+      
+      const reminderDate = new Date(r.datetime);
+      const hoursUntilReminder = (reminderDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+      
+      // Auto-promote: if within 48 hours, move to Today/This Week
+      const isWithin48Hours = hoursUntilReminder <= 48;
+      
+      // Check if imported (calendar or gmail)
+      const isImported = r.source === 'calendar_import' || r.source === 'gmail_import';
+      
+      if (reminderDate <= endOfToday || (isWithin48Hours && !isImported)) {
+        todayReminders.push(r);
+      } else if (reminderDate <= endOfWeek || (isWithin48Hours && !isImported)) {
+        thisWeekReminders.push(r);
       } else {
-        existing.reminders.push(r);
+        // Imported reminders default to "Later" and are marked as background
+        laterReminders.push(r);
+      }
+    });
+
+    const groups: TimeHorizonGroup[] = [];
+
+    if (todayReminders.length > 0) {
+      groups.push({
+        horizon: 'today',
+        title: 'Today',
+        reminders: todayReminders,
+      });
+    }
+
+    if (thisWeekReminders.length > 0) {
+      groups.push({
+        horizon: 'thisWeek',
+        title: 'This Week',
+        reminders: thisWeekReminders,
+      });
+    }
+
+    if (laterReminders.length > 0) {
+      // Separate imported (background) from regular reminders
+      const backgroundReminders = laterReminders.filter(r => 
+        r.source === 'calendar_import' || r.source === 'gmail_import'
+      );
+      const regularReminders = laterReminders.filter(r => 
+        r.source !== 'calendar_import' && r.source !== 'gmail_import'
+      );
+
+      if (regularReminders.length > 0) {
+        groups.push({
+          horizon: 'later',
+          title: 'Later',
+          reminders: regularReminders,
+        });
+      }
+
+      if (backgroundReminders.length > 0) {
+        groups.push({
+          horizon: 'later',
+          title: 'Background',
+          reminders: backgroundReminders,
+          isBackground: true,
+        });
       }
     }
 
-    // Sort categories by earliest reminder date (soonest first)
-    const sortedGroups = Array.from(map.values()).sort((a, b) => {
-      const aEarliest = a.reminders[0]?.datetime;
-      const bEarliest = b.reminders[0]?.datetime;
-      
-      if (!aEarliest && !bEarliest) return 0;
-      if (!aEarliest) return 1;
-      if (!bEarliest) return -1;
-      
-      return aEarliest.getTime() - bEarliest.getTime(); // Ascending (soonest first)
-    });
-
-    return sortedGroups;
+    return groups;
   }, [reminders]);
 
   // Load reminders function
@@ -123,10 +178,11 @@ export default function RemindersScreen() {
     }, [loadReminders])
   );
 
-  const toggleCategory = (categoryId: string) => {
-    setExpandedCategories(prev => ({
+  const toggleHorizon = (horizon: string, isBackground?: boolean) => {
+    const key = isBackground ? `${horizon}-background` : horizon;
+    setExpandedHorizons(prev => ({
       ...prev,
-      [categoryId]: !prev[categoryId],
+      [key]: !prev[key],
     }));
   };
 
@@ -192,81 +248,114 @@ export default function RemindersScreen() {
           <Ionicons name="alert-circle-outline" size={48} color={Colors.error} />
           <Text style={styles.errorText}>{error}</Text>
         </View>
-      ) : reminders.length === 0 ? (
-            <View style={styles.emptyState}>
+      ) : groupedByHorizon.length === 0 ? (
+        <View style={styles.emptyState}>
           <Ionicons name="checkmark-circle-outline" size={64} color={Colors.textLight} />
-          <Text style={styles.emptyTitle}>No Reminders Yet</Text>
-              <Text style={styles.emptySubtitle}>
+          <Text style={styles.emptyTitle}>No Upcoming Reminders</Text>
+          <Text style={styles.emptySubtitle}>
             Tap the + button to create your first reminder
-              </Text>
-            </View>
-          ) : (
+          </Text>
+        </View>
+      ) : (
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         >
-          {groupedReminders.map(group => {
-            const isExpanded = expandedCategories[group.categoryId] ?? false;
+          {groupedByHorizon.map((group, groupIndex) => {
+            const key = group.isBackground ? `${group.horizon}-background` : group.horizon;
+            const isExpanded = expandedHorizons[key] ?? (group.horizon !== 'later');
             const reminderCount = group.reminders.length;
-            const cardBackground = group.categoryColor + "15";
+            const isBackground = group.isBackground || false;
 
             return (
               <View
-                key={group.categoryId}
+                key={`${group.horizon}-${groupIndex}`}
                 style={[
-                  styles.categoryCard,
-                  { backgroundColor: cardBackground, borderLeftColor: group.categoryColor },
+                  styles.horizonCard,
+                  isBackground && styles.horizonCardBackground,
                 ]}
               >
                 <TouchableOpacity
-                  style={styles.categoryHeader}
-                  onPress={() => toggleCategory(group.categoryId)}
+                  style={styles.horizonHeader}
+                  onPress={() => toggleHorizon(group.horizon, group.isBackground)}
                   activeOpacity={0.7}
                 >
-                  <View style={styles.categoryCardContent}>
-                    <View
-                      style={[
-                        styles.categoryColorDot,
-                        { backgroundColor: group.categoryColor },
-                      ]}
-                    />
-                    <View style={styles.categoryHeaderText}>
-                      <Text style={styles.categoryName}>{group.categoryName}</Text>
-                      <Text style={styles.categoryCount}>
-                        {reminderCount} {reminderCount === 1 ? "reminder" : "reminders"}
-                      </Text>
-                    </View>
+                  <View style={styles.horizonHeaderContent}>
+                    <Text style={[
+                      styles.horizonTitle,
+                      isBackground && styles.horizonTitleBackground,
+                    ]}>
+                      {group.title}
+                    </Text>
+                    <Text style={[
+                      styles.horizonCount,
+                      isBackground && styles.horizonCountBackground,
+                    ]}>
+                      {reminderCount} {reminderCount === 1 ? "reminder" : "reminders"}
+                    </Text>
                   </View>
                   <Ionicons
                     name={isExpanded ? "chevron-up" : "chevron-down"}
                     size={20}
-                    color={Colors.textSecondary}
+                    color={isBackground ? Colors.textLight : Colors.textSecondary}
                   />
                 </TouchableOpacity>
 
                 {isExpanded && (
-                  <View style={styles.dropdownContent}>
-                    {group.reminders.map(item => (
-                      <View key={item.id} style={styles.reminderItem}>
-                        <View style={[styles.reminderColorDot, { backgroundColor: group.categoryColor }]} />
-                        <View style={styles.reminderContent}>
-                          <Text style={styles.reminderText}>{item.reminder}</Text>
-                          {item.datetime ? (
-                            <Text style={styles.datetimeText}>
-                              {formatDateTime(item.datetime)}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <TouchableOpacity
-                          style={styles.completionButton}
-                          onPress={() => handleDeleteReminder(item.id, item.categoryId)}
-                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  <View style={styles.horizonContent}>
+                    {group.reminders.map(item => {
+                      const isImported = item.source === 'calendar_import' || item.source === 'gmail_import';
+                      const categoryColor = item.categoryColor ?? Colors.primary;
+                      
+                      return (
+                        <View 
+                          key={item.id} 
+                          style={[
+                            styles.reminderItem,
+                            isBackground && styles.reminderItemBackground,
+                          ]}
                         >
-                          <Ionicons name="ellipse-outline" size={24} color={Colors.textSecondary} />
-                        </TouchableOpacity>
-                      </View>
-                    ))}
+                          <View style={[styles.reminderColorDot, { backgroundColor: categoryColor }]} />
+                          <View style={styles.reminderContent}>
+                            <View style={styles.reminderHeader}>
+                              <Text style={[
+                                styles.reminderText,
+                                isBackground && styles.reminderTextBackground,
+                              ]}>
+                                {item.reminder}
+                              </Text>
+                              {isImported && (
+                                <View style={styles.importedBadge}>
+                                  <Text style={styles.importedBadgeText}>
+                                    {item.source === 'calendar_import' ? 'Calendar' : 'Gmail'}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                            {item.datetime ? (
+                              <Text style={[
+                                styles.datetimeText,
+                                isBackground && styles.datetimeTextBackground,
+                              ]}>
+                                {formatDateTime(item.datetime)}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <TouchableOpacity
+                            style={styles.completionButton}
+                            onPress={() => handleDeleteReminder(item.id, item.categoryId)}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          >
+                            <Ionicons 
+                              name="ellipse-outline" 
+                              size={24} 
+                              color={isBackground ? Colors.textLight : Colors.textSecondary} 
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
                   </View>
                 )}
               </View>
@@ -373,11 +462,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: Spacing.xl,
   },
-  categoryCard: {
+  horizonCard: {
     backgroundColor: Colors.white,
     borderRadius: BorderRadius.lg,
-    marginBottom: Spacing.sm,
-    borderLeftWidth: 4,
+    marginBottom: Spacing.md,
     shadowColor: Colors.shadow,
     shadowOffset: {
       width: 0,
@@ -388,37 +476,38 @@ const styles = StyleSheet.create({
     elevation: 2,
     overflow: 'hidden',
   },
-  categoryHeader: {
+  horizonCardBackground: {
+    backgroundColor: Colors.background,
+    opacity: 0.8,
+  },
+  horizonHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: Spacing.md,
   },
-  categoryCardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  horizonHeaderContent: {
     flex: 1,
   },
-  categoryColorDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-  },
-  categoryHeaderText: {
-    flex: 1,
-    marginLeft: Spacing.sm,
-  },
-  categoryName: {
-    ...Typography.h3,
+  horizonTitle: {
+    ...Typography.h2,
     color: Colors.textPrimary,
-    fontWeight: '600',
+    fontWeight: '700',
+    marginBottom: 2,
   },
-  categoryCount: {
+  horizonTitleBackground: {
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  horizonCount: {
     ...Typography.caption,
     color: Colors.textSecondary,
     marginTop: 2,
   },
-  dropdownContent: {
+  horizonCountBackground: {
+    color: Colors.textLight,
+  },
+  horizonContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.md,
     paddingTop: Spacing.xs,
@@ -439,6 +528,16 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 1,
   },
+  reminderItemBackground: {
+    backgroundColor: Colors.background,
+    opacity: 0.9,
+  },
+  reminderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    marginBottom: Spacing.xs,
+  },
   reminderColorDot: {
     width: 12,
     height: 12,
@@ -452,12 +551,33 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textPrimary,
     fontWeight: '500',
-    marginBottom: Spacing.xs,
+    flex: 1,
+  },
+  reminderTextBackground: {
+    color: Colors.textSecondary,
+    fontWeight: '400',
   },
   datetimeText: {
     ...Typography.caption,
     color: Colors.textLight,
     fontSize: 12,
+  },
+  datetimeTextBackground: {
+    color: Colors.textLight,
+    opacity: 0.7,
+  },
+  importedBadge: {
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
+    marginLeft: Spacing.xs,
+  },
+  importedBadgeText: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '500',
   },
   completionButton: {
     padding: Spacing.xs,
@@ -519,4 +639,5 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
   },
 });
+
 

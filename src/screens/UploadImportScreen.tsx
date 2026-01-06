@@ -35,9 +35,8 @@ const importServices: ImportService[] = [
     id: 'gmail',
     name: 'Gmail',
     icon: 'mail-outline',
-    description: 'Upload .eml files',
+    description: 'Import emails from a specific sender',
     emoji: '📧',
-    allowedFileTypes: ['message/rfc822'], // Only email files
   },
   {
     id: 'outlook',
@@ -82,8 +81,8 @@ export default function UploadImportScreen() {
   const handleServicePress = async (service: ImportService) => {
     const source = service.id as ImportSource;
     
-    // Gmail and Outlook are temporarily disabled
-    if (source === 'gmail' || source === 'outlook') {
+    // Outlook is temporarily disabled
+    if (source === 'outlook') {
       Alert.alert('Coming Soon', `${service.name} import is coming soon.`);
       return;
     }
@@ -97,6 +96,12 @@ export default function UploadImportScreen() {
     // Handle Calendar import
     if (service.id === 'calendar') {
       navigation.navigate('ImportCalendar' as never);
+      return;
+    }
+    
+    // Handle Gmail import
+    if (service.id === 'gmail') {
+      navigation.navigate('ImportGmail' as never);
       return;
     }
     
@@ -360,9 +365,9 @@ export default function UploadImportScreen() {
         <View style={styles.servicesList}>
           {importServices.map((service) => {
             const source = service.id as ImportSource;
-            // Documents, Contacts, and Calendar are enabled; Gmail and Outlook are disabled
-            const isEnabled = source === 'documents' || service.id === 'contacts' || service.id === 'calendar';
-            const isDisabled = source === 'gmail' || source === 'outlook';
+            // Documents, Contacts, Calendar, and Gmail are enabled; Outlook is disabled
+            const isEnabled = source === 'documents' || service.id === 'contacts' || service.id === 'calendar' || service.id === 'gmail';
+            const isDisabled = source === 'outlook';
             const isUploading = uploading === service.id;
 
             return (

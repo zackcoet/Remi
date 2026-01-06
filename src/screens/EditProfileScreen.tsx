@@ -15,7 +15,7 @@ interface EditProfileScreenParams {
   profileId: string;
   categoryId: string;
   entity: string;
-  sections: Record<string, Array<{content: string, createdAt: number}>>;
+  sections: Record<string, Array<{content: string, createdAt: number, pinned?: boolean}>>;
   categoryName?: string;
   categoryColor?: string;
 }
@@ -26,11 +26,12 @@ export default function EditProfileScreen() {
   const params = (route.params as EditProfileScreenParams) || {};
   const { profileId, categoryId, entity, sections: initialSections, categoryName, categoryColor } = params;
 
-  const [sections, setSections] = useState<Record<string, Array<{content: string, createdAt: number}>>>(initialSections || {});
+  const [sections, setSections] = useState<Record<string, Array<{content: string, createdAt: number, pinned?: boolean}>>>(initialSections || {});
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null); // Track which entry/section is being deleted
   const [showAddSectionModal, setShowAddSectionModal] = useState(false);
   const [linkedContact, setLinkedContact] = useState<Contact | null>(null);
+  const [showAllSections, setShowAllSections] = useState(false); // Toggle to show/hide raw sections
 
   console.log("✏️ Editing profile:", entity);
   console.log("   - Profile ID:", profileId);
@@ -108,6 +109,38 @@ export default function EditProfileScreen() {
     });
   };
 
+  const formatBirthday = (birthday: string): string => {
+    try {
+      // birthday is in YYYY-MM-DD format
+      const date = new Date(birthday + 'T00:00:00'); // Add time to avoid timezone issues
+      if (isNaN(date.getTime())) {
+        return birthday; // Fallback to raw string if parsing fails
+      }
+      
+      // Format as "March 12" or "March 12, 1990" if year is provided
+      const year = date.getFullYear();
+      const currentYear = new Date().getFullYear();
+      
+      if (year !== currentYear && year > 1900) {
+        // Include year if it's not the current year and seems valid
+        return date.toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        });
+      } else {
+        // Just month and day
+        return date.toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+        });
+      }
+    } catch (error) {
+      console.warn('⚠️ Error formatting birthday:', error);
+      return birthday; // Fallback to raw string
+    }
+  };
+
   const handleEditEntry = (sectionName: string, entryIndex: number, currentContent: string) => {
     // Navigate to EditEntryScreen
     navigation.navigate('EditEntry' as never, {
@@ -165,6 +198,49 @@ export default function EditProfileScreen() {
     await loadProfileData();
   };
 
+  const handleTogglePin = async (sectionName: string, entryIndex: number, currentPinned: boolean) => {
+    try {
+      await FirebaseService.toggleEntryPin(
+        categoryId,
+        profileId,
+        sectionName,
+        entryIndex,
+        !currentPinned
+      );
+      // Reload profile data to reflect pin change
+      await loadProfileData();
+    } catch (error) {
+      console.error('❌ Error toggling pin:', error);
+      Alert.alert('Error', 'Failed to update pin status. Please try again.');
+    }
+  };
+
+  // Get all pinned entries across all sections (Signals)
+  const getSignals = (): Array<{sectionName: string, entryIndex: number, entry: {content: string, createdAt: number, pinned?: boolean}}> => {
+    const signals: Array<{sectionName: string, entryIndex: number, entry: {content: string, createdAt: number, pinned?: boolean}}> = [];
+    
+    Object.entries(sections).forEach(([sectionName, entries]) => {
+      entries.forEach((entry, index) => {
+        // Consider an entry a "signal" if it's pinned OR if it's from a high-confidence section (preferences, important_info)
+        const isPinned = entry.pinned === true;
+        const isHighConfidence = sectionName === 'preferences' || sectionName === 'important_info' || sectionName === 'important';
+        
+        if (isPinned || isHighConfidence) {
+          signals.push({
+            sectionName,
+            entryIndex: index,
+            entry,
+          });
+        }
+      });
+    });
+    
+    // Sort by createdAt (newest first)
+    signals.sort((a, b) => b.entry.createdAt - a.entry.createdAt);
+    
+    return signals;
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       {/* Header */}
@@ -189,67 +265,182 @@ export default function EditProfileScreen() {
       {/* Profile Content */}
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Contact Info Section (if linked contact exists) */}
-        {linkedContact && (linkedContact.phone || linkedContact.email) && (
-          <View style={styles.contactInfoContainer}>
-            <Text style={styles.contactInfoTitle}>Contact Info</Text>
-            <View style={styles.contactInfoContent}>
-              {linkedContact.phone && (
-                <View style={styles.contactInfoRow}>
-                  <Ionicons name="call-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
-                  <Text style={styles.contactInfoText}>{linkedContact.phone}</Text>
-                </View>
-              )}
-              {linkedContact.email && (
-                <View style={styles.contactInfoRow}>
-                  <Ionicons name="mail-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
-                  <Text style={styles.contactInfoText}>{linkedContact.email}</Text>
-                </View>
-              )}
+        {linkedContact && (
+          (linkedContact.phone || linkedContact.email || linkedContact.birthday || 
+           linkedContact.company || linkedContact.jobTitle || linkedContact.note) && (
+            <View style={styles.contactInfoContainer}>
+              <Text style={styles.contactInfoTitle}>Contact Info</Text>
+              <View style={styles.contactInfoContent}>
+                {linkedContact.birthday && (
+                  <View style={styles.contactInfoRow}>
+                    <Ionicons name="calendar-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                    <Text style={styles.contactInfoText}>
+                      {formatBirthday(linkedContact.birthday)}
+                    </Text>
+                  </View>
+                )}
+                {linkedContact.phone && (
+                  <View style={styles.contactInfoRow}>
+                    <Ionicons name="call-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                    <Text style={styles.contactInfoText}>{linkedContact.phone}</Text>
+                  </View>
+                )}
+                {linkedContact.email && (
+                  <View style={styles.contactInfoRow}>
+                    <Ionicons name="mail-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                    <Text style={styles.contactInfoText}>{linkedContact.email}</Text>
+                  </View>
+                )}
+                {linkedContact.company && (
+                  <View style={styles.contactInfoRow}>
+                    <Ionicons name="business-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                    <Text style={styles.contactInfoText}>{linkedContact.company}</Text>
+                  </View>
+                )}
+                {linkedContact.jobTitle && (
+                  <View style={styles.contactInfoRow}>
+                    <Ionicons name="briefcase-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                    <Text style={styles.contactInfoText}>{linkedContact.jobTitle}</Text>
+                  </View>
+                )}
+                {linkedContact.note && (
+                  <View style={styles.contactInfoRow}>
+                    <Ionicons name="document-text-outline" size={18} color={Colors.textSecondary} style={styles.contactInfoIcon} />
+                    <Text style={styles.contactInfoText} numberOfLines={3}>
+                      {linkedContact.note}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
+          )
         )}
 
-        {sections && Object.keys(sections).length > 0 ? (
-          Object.entries(sections).map(([sectionName, entries]) => (
-            <View key={sectionName} style={styles.sectionContainer}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>
-                  {capitalizeSectionName(sectionName)}
-                </Text>
-                <TouchableOpacity
-                  style={styles.deleteSectionButton}
-                  onPress={() => handleDeleteSection(sectionName)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  disabled={deleting === sectionName}
-                >
-                  {deleting === sectionName ? (
-                    <ActivityIndicator size="small" color={Colors.error} />
-                  ) : (
-                    <Ionicons name="trash-outline" size={18} color={Colors.error} />
-                  )}
-                </TouchableOpacity>
-              </View>
-              {Array.isArray(entries) && entries.length > 0 ? (
-                entries.map((entry, index) => (
+        {/* Signals Section - Pinned and high-confidence entries */}
+        {(() => {
+          const signals = getSignals();
+          if (signals.length > 0) {
+            return (
+              <View style={styles.signalsContainer}>
+                <View style={styles.signalsHeader}>
+                  <Ionicons name="flash-outline" size={20} color={Colors.primary} style={styles.signalsIcon} />
+                  <Text style={styles.signalsTitle}>Signals</Text>
+                </View>
+                {signals.map(({ sectionName, entryIndex, entry }) => (
                   <TouchableOpacity
-                    key={index}
-                    style={styles.entryContainer}
-                    onPress={() => handleEditEntry(sectionName, index, entry.content)}
+                    key={`${sectionName}-${entryIndex}`}
+                    style={styles.signalEntry}
+                    onPress={() => handleEditEntry(sectionName, entryIndex, entry.content)}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.entryContent}>
-                      <Text style={styles.entryText}>{entry.content}</Text>
-                      <Text style={styles.entryDate}>
+                    <View style={styles.signalContent}>
+                      <View style={styles.signalHeader}>
+                        <Text style={styles.signalSectionLabel}>
+                          {capitalizeSectionName(sectionName)}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.pinButton}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            handleTogglePin(sectionName, entryIndex, entry.pinned || false);
+                          }}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Ionicons 
+                            name={entry.pinned ? "pin" : "pin-outline"} 
+                            size={18} 
+                            color={entry.pinned ? Colors.primary : Colors.textSecondary} 
+                          />
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={styles.signalText}>{entry.content}</Text>
+                      <Text style={styles.signalDate}>
                         {formatDate(entry.createdAt)}
                       </Text>
                     </View>
                   </TouchableOpacity>
-                ))
-              ) : (
-                <Text style={styles.emptySection}>No entries in this section</Text>
-              )}
-            </View>
-          ))
+                ))}
+              </View>
+            );
+          }
+          return null;
+        })()}
+
+        {/* Raw Sections - Hidden by default */}
+        {sections && Object.keys(sections).length > 0 ? (
+          <>
+            <TouchableOpacity
+              style={styles.showAllToggle}
+              onPress={() => setShowAllSections(!showAllSections)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.showAllText}>
+                {showAllSections ? 'Hide' : 'Show'} all sections
+              </Text>
+              <Ionicons 
+                name={showAllSections ? "chevron-up" : "chevron-down"} 
+                size={20} 
+                color={Colors.textSecondary} 
+              />
+            </TouchableOpacity>
+
+            {showAllSections && Object.entries(sections).map(([sectionName, entries]) => (
+              <View key={sectionName} style={styles.sectionContainer}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>
+                    {capitalizeSectionName(sectionName)}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.deleteSectionButton}
+                    onPress={() => handleDeleteSection(sectionName)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    disabled={deleting === sectionName}
+                  >
+                    {deleting === sectionName ? (
+                      <ActivityIndicator size="small" color={Colors.error} />
+                    ) : (
+                      <Ionicons name="trash-outline" size={18} color={Colors.error} />
+                    )}
+                  </TouchableOpacity>
+                </View>
+                {Array.isArray(entries) && entries.length > 0 ? (
+                  entries.map((entry, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      style={styles.entryContainer}
+                      onPress={() => handleEditEntry(sectionName, index, entry.content)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.entryContent}>
+                        <View style={styles.entryHeader}>
+                          <Text style={styles.entryText}>{entry.content}</Text>
+                          <TouchableOpacity
+                            style={styles.pinButton}
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              handleTogglePin(sectionName, index, entry.pinned || false);
+                            }}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          >
+                            <Ionicons 
+                              name={entry.pinned ? "pin" : "pin-outline"} 
+                              size={18} 
+                              color={entry.pinned ? Colors.primary : Colors.textSecondary} 
+                            />
+                          </TouchableOpacity>
+                        </View>
+                        <Text style={styles.entryDate}>
+                          {formatDate(entry.createdAt)}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                ) : (
+                  <Text style={styles.emptySection}>No entries in this section</Text>
+                )}
+              </View>
+            ))}
+          </>
         ) : (
           <View style={styles.emptyState}>
             <Ionicons name="document-text-outline" size={64} color={Colors.textLight} />
@@ -400,6 +591,87 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textSecondary,
     flex: 1,
+  },
+  signalsContainer: {
+    marginBottom: Spacing.xl,
+    paddingBottom: Spacing.lg,
+    borderBottomWidth: 2,
+    borderBottomColor: Colors.primary + '30',
+  },
+  signalsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  signalsIcon: {
+    marginRight: Spacing.sm,
+  },
+  signalsTitle: {
+    ...Typography.h2,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  signalEntry: {
+    marginBottom: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.primary + '10',
+    borderRadius: BorderRadius.md,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
+  },
+  signalContent: {
+    flex: 1,
+  },
+  signalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.xs,
+  },
+  signalSectionLabel: {
+    ...Typography.small,
+    color: Colors.primary,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    fontSize: 11,
+    letterSpacing: 0.5,
+  },
+  signalText: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    lineHeight: 22,
+    marginBottom: Spacing.xs,
+    fontWeight: '500',
+  },
+  signalDate: {
+    ...Typography.small,
+    color: Colors.textLight,
+    fontSize: 12,
+  },
+  showAllToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    marginBottom: Spacing.md,
+    marginTop: Spacing.sm,
+  },
+  showAllText: {
+    ...Typography.body,
+    color: Colors.primary,
+    fontWeight: '600',
+    marginRight: Spacing.xs,
+  },
+  entryHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.xs,
+  },
+  pinButton: {
+    padding: Spacing.xs,
+    marginLeft: Spacing.sm,
   },
 });
 

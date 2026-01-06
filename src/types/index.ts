@@ -59,6 +59,10 @@ export interface Contact {
   name: string;
   phone?: string;
   email?: string;
+  birthday?: string; // ISO date string (YYYY-MM-DD)
+  company?: string;
+  jobTitle?: string;
+  note?: string;
   type: 'self' | 'person';
   source: 'device_import' | 'manual';
   createdAt: Date;

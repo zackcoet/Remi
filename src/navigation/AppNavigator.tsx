@@ -21,10 +21,12 @@ import EmailPreviewScreen from '../screens/EmailPreviewScreen';
 import ImportContactsScreen from '../screens/ImportContactsScreen';
 import ImportContactsPreviewScreen from '../screens/ImportContactsPreviewScreen';
 import ImportCalendarScreen from '../screens/ImportCalendarScreen';
+import ImportGmailScreen from '../screens/ImportGmailScreen';
 import CreateCategoryScreen from '../screens/CreateCategoryScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import TestFirebase from '../screens/TestFirebase';
+import AskRemiScreen from '../screens/AskRemiScreen';
 import { Colors } from '../constants/colors';
 
 const Stack = createStackNavigator();
@@ -227,6 +229,14 @@ const AppNavigator = () => {
                     presentation: 'card',
                   }}
                 />
+                <Stack.Screen
+                  name="ImportGmail"
+                  component={ImportGmailScreen}
+                  options={{
+                    headerShown: false,
+                    presentation: 'card',
+                  }}
+                />
         <Stack.Screen 
           name="CreateCategory" 
           component={CreateCategoryScreen} 
@@ -272,6 +282,14 @@ const AppNavigator = () => {
           component={TestFirebase} 
           options={{ 
             title: 'Firebase Test',
+          }}
+        />
+        <Stack.Screen 
+          name="AskRemi" 
+          component={AskRemiScreen} 
+          options={{ 
+            headerShown: false,
+            presentation: 'card',
           }}
         />
       </Stack.Navigator>

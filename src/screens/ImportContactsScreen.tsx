@@ -20,6 +20,10 @@ interface ImportedContact {
   name: string;
   phone?: string;
   email?: string;
+  birthday?: string; // ISO date string (YYYY-MM-DD)
+  company?: string;
+  jobTitle?: string;
+  note?: string;
 }
 
 export default function ImportContactsScreen() {
@@ -66,10 +70,43 @@ export default function ImportContactsScreen() {
       ? contact.emails[0].email
       : undefined;
 
+    // Extract birthday (convert to ISO date string YYYY-MM-DD)
+    let birthday: string | undefined = undefined;
+    if (contact.birthday) {
+      try {
+        // expo-contacts birthday format: { day: number, month: number, year?: number }
+        const { day, month, year } = contact.birthday;
+        if (day && month) {
+          // If year is missing, use current year (or you could skip it)
+          const yearValue = year || new Date().getFullYear();
+          // Month is 1-indexed in expo-contacts
+          const date = new Date(yearValue, month - 1, day);
+          if (!isNaN(date.getTime())) {
+            birthday = date.toISOString().split('T')[0]; // YYYY-MM-DD format
+          }
+        }
+      } catch (error) {
+        console.warn('⚠️ Error parsing birthday:', error);
+      }
+    }
+
+    // Extract company
+    const company = contact.company || undefined;
+
+    // Extract job title
+    const jobTitle = contact.jobTitle || undefined;
+
+    // Extract note
+    const note = contact.note || undefined;
+
     return {
       name: fullName,
       phone,
       email,
+      birthday,
+      company,
+      jobTitle,
+      note,
     };
   };
 
@@ -110,6 +147,10 @@ export default function ImportContactsScreen() {
           Contacts.Fields.LastName,
           Contacts.Fields.PhoneNumbers,
           Contacts.Fields.Emails,
+          Contacts.Fields.Birthday,
+          Contacts.Fields.Company,
+          Contacts.Fields.JobTitle,
+          Contacts.Fields.Note,
         ],
       });
 

@@ -20,6 +20,10 @@ interface ImportedContact {
   name: string;
   phone?: string;
   email?: string;
+  birthday?: string;
+  company?: string;
+  jobTitle?: string;
+  note?: string;
 }
 
 interface ContactWithIndex extends ImportedContact {
@@ -138,6 +142,10 @@ export default function ImportContactsPreviewScreen() {
             name: contact.name,
             phone: contact.phone,
             email: contact.email,
+            birthday: contact.birthday,
+            company: contact.company,
+            jobTitle: contact.jobTitle,
+            note: contact.note,
             type: 'person',
             source: 'device_import',
           });

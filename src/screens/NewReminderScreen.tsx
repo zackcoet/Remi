@@ -232,15 +232,26 @@ export default function NewReminderScreen() {
             />
           </View>
 
-          {/* Import Button */}
-          <TouchableOpacity
-            style={styles.importButton}
-            onPress={() => navigation.navigate('UploadImport' as never)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="cloud-upload-outline" size={20} color="#6B7280" />
-            <Text style={styles.importButtonText}>Import</Text>
-          </TouchableOpacity>
+          {/* Action Buttons Row */}
+          <View style={styles.actionButtonsRow}>
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => navigation.navigate('UploadImport' as never)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="cloud-upload-outline" size={20} color="#6B7280" />
+              <Text style={styles.actionButtonText}>Import</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => navigation.navigate('AskRemi' as never)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chatbubble-ellipses" size={20} color={Colors.primary} />
+              <Text style={[styles.actionButtonText, { color: Colors.primary }]}>Ask Remi</Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
 
         {/* Create Reminder Button - Fixed at bottom */}
@@ -369,7 +380,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.2,
   },
-  importButton: {
+  actionButtonsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 8,
+  },
+  actionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -379,9 +396,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8F9FB',
     borderWidth: 1,
     borderColor: '#E1E5EB',
-    marginTop: 8,
   },
-  importButtonText: {
+  actionButtonText: {
     fontSize: 16,
     color: '#6B7280',
     fontWeight: '500',

@@ -21,7 +21,7 @@ type MemoryItem = {
   createdAt: Date;
   updatedAt: Date;
   isProfile?: boolean;
-  sections?: Record<string, Array<{content: string, createdAt: number}>>;
+  sections?: Record<string, Array<{content: string, createdAt: number, pinned?: boolean}>>;
   entity?: string;
 };
 
@@ -32,6 +32,7 @@ export default function CategoryNotesScreen() {
   const category = params.category || { name: "Uncategorized", color: Colors.primary };
   const [categoryNotes, setCategoryNotes] = useState<MemoryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [expandedProfiles, setExpandedProfiles] = useState<Set<string>>(new Set());
 
   const loadMemoriesFromFirestore = async () => {
     try {
@@ -131,6 +132,18 @@ export default function CategoryNotesScreen() {
       categoryId: category?.id,
       categoryColor: category?.color || Colors.primary 
     } as never);
+  };
+
+  const toggleProfileExpansion = (profileId: string) => {
+    setExpandedProfiles(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(profileId)) {
+        newSet.delete(profileId);
+      } else {
+        newSet.add(profileId);
+      }
+      return newSet;
+    });
   };
 
   const handleProfilePress = (memory: MemoryItem) => {
@@ -326,36 +339,67 @@ export default function CategoryNotesScreen() {
           {categoryNotes.map((memory) => {
             // Render profile with sections
             if (memory.isProfile && memory.sections) {
+              const isExpanded = expandedProfiles.has(memory.id);
+              const sectionCount = Object.keys(memory.sections).length;
+              const totalEntries = Object.values(memory.sections).reduce(
+                (sum, entries) => sum + (Array.isArray(entries) ? entries.length : 0),
+                0
+              );
+
               return (
-                <TouchableOpacity
-                  key={memory.id}
-                  style={styles.profileItem}
-                  onPress={() => handleProfilePress(memory)}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.profileHeader}>
-                    <Text style={styles.profileTitle}>
-                      {memory.title || memory.entity || 'Untitled'}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
-                  </View>
-                  {Object.entries(memory.sections).map(([sectionName, entries]) => (
-                    <View key={sectionName} style={styles.sectionContainer}>
-                      <Text style={styles.sectionTitle}>
-                        {capitalizeSectionName(sectionName)}
+                <View key={memory.id} style={styles.profileItem}>
+                  <TouchableOpacity
+                    style={styles.profileHeader}
+                    onPress={() => toggleProfileExpansion(memory.id)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.profileHeaderContent}>
+                      <Text style={styles.profileTitle}>
+                        {memory.title || memory.entity || 'Untitled'}
                       </Text>
-                      {Array.isArray(entries) && entries.map((entry, index) => (
-                        <View key={index} style={styles.entryContainer}>
-                          <Text style={styles.bullet}>•</Text>
-                          <Text style={styles.entryContent}>{entry.content}</Text>
+                      {sectionCount > 0 && (
+                        <Text style={styles.profileSubtitle}>
+                          {sectionCount} {sectionCount === 1 ? 'section' : 'sections'} • {totalEntries} {totalEntries === 1 ? 'entry' : 'entries'}
+                        </Text>
+                      )}
+                    </View>
+                    <Ionicons 
+                      name={isExpanded ? "chevron-up" : "chevron-down"} 
+                      size={20} 
+                      color={Colors.textSecondary} 
+                    />
+                  </TouchableOpacity>
+                  
+                  {isExpanded && (
+                    <View style={styles.profileContent}>
+                      {Object.entries(memory.sections).map(([sectionName, entries]) => (
+                        <View key={sectionName} style={styles.sectionContainer}>
+                          <Text style={styles.sectionTitle}>
+                            {capitalizeSectionName(sectionName)}
+                          </Text>
+                          {Array.isArray(entries) && entries.map((entry, index) => (
+                            <View key={index} style={styles.entryContainer}>
+                              <Text style={styles.bullet}>•</Text>
+                              <Text style={styles.entryContent}>{entry.content}</Text>
+                            </View>
+                          ))}
                         </View>
                       ))}
+                      <TouchableOpacity
+                        style={styles.viewFullButton}
+                        onPress={() => handleProfilePress(memory)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.viewFullButtonText}>View Full Profile</Text>
+                        <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
+                      </TouchableOpacity>
                     </View>
-                  ))}
+                  )}
+                  
                   <Text style={styles.noteDate}>
                     {formatDate(memory.updatedAt)}
                   </Text>
-                </TouchableOpacity>
+                </View>
               );
             }
             
@@ -486,13 +530,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
+  profileHeaderContent: {
+    flex: 1,
+    marginRight: Spacing.md,
   },
   profileTitle: {
     ...Typography.h2,
     color: Colors.textPrimary,
     fontWeight: '700',
-    flex: 1,
+    marginBottom: Spacing.xs,
+  },
+  profileSubtitle: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  profileContent: {
+    marginTop: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  viewFullButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: Spacing.md,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.background,
+    borderRadius: BorderRadius.md,
+    gap: Spacing.xs,
+  },
+  viewFullButtonText: {
+    ...Typography.body,
+    color: Colors.primary,
+    fontWeight: '600',
   },
   sectionContainer: {
     marginBottom: Spacing.md,
